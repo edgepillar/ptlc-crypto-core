@@ -68,6 +68,29 @@ impl<'a> FixedRecovery<'a> {
         })
     }
 
+    /// Check the short witness without extracting the adaptor secret.
+    pub fn check_short_original(
+        &self,
+        original: &VerifiedOriginalSend<'_>,
+    ) -> Result<(), RecoveryError> {
+        let signature = self.short.witness(&original.call()).map_err(RecoveryError::Short)?;
+        self.short_pre
+            .validate_completion(signature)
+            .map_err(|error| RecoveryError::Short(error.into()))?;
+        Ok(())
+    }
+
+    /// Check a retained long completion without access to its account original.
+    pub fn check_long_completion(
+        &self,
+        completion: &[u8; SIGNATURE_BYTES],
+    ) -> Result<(), RecoveryError> {
+        self.long_pre
+            .validate_completion(completion)
+            .map_err(|error| RecoveryError::Long(error.into()))?;
+        Ok(())
+    }
+
     /// Recover the public long completion from an account-verified short original.
     /// The caller establishes when the selected original is admissible evidence.
     pub fn recover_from_short(
@@ -103,9 +126,6 @@ impl<'a> FixedRecovery<'a> {
         if signature != retained_completion {
             return Err(RecoveryError::CompletionMismatch);
         }
-        self.long_pre
-            .validate_completion(signature)
-            .map_err(|error| RecoveryError::Long(error.into()))?;
-        Ok(())
+        self.check_long_completion(retained_completion)
     }
 }
