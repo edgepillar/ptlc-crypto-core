@@ -180,8 +180,9 @@ digest in the one-use entry before calling the producer.
 The caller provisions one persistent private directory on a local filesystem
 for all producers in the pool and binds the callback to the recorded public
 nonce. Entry deletion, restoration from an older snapshot, and using a second
-directory can defeat the one-use check. The prototype has no rollback anchor,
-secret nonce lifecycle, or authenticated private signing session. BIP 327
+directory can defeat the one-use check. The basic marker format depends on a
+stable directory. The secret nonce lifecycle and authenticated private signing
+session remain open. BIP 327
 requires single use of each secret nonce. [MuSig2 specification](https://bips.dev/327/).
 
 Run `cargo test --offline --features nonce-journal` with `TMPDIR` set to an
@@ -189,6 +190,35 @@ owned scratch directory. The cases use synthetic callbacks and preserve their
 marker files there for inspection. They exercise retry refusal after an
 incomplete record, concurrent producers, and a child process killed after
 sync but before returning output. [Native journal evidence](evidence/nonce-journal.json).
+
+### Independently retained nonce checkpoint
+
+`AnchoredNonceJournal` initializes or opens a pair of private directories for
+one nonce pool. Each directory contains one `nonce-chain-v1` file. The caller
+assigns a stable 32-byte pool ID, provisions the directories with exclusive
+access, and retains the checkpoint independently of the primary restore
+scope. An advisory lock on both files serializes cooperating owners.
+
+The header consists of `PTLC-ANCHORED-NONCE-v1`, a NUL byte, and the pool ID.
+Each 96-byte entry contains the nonce identity, the context digest, and a link
+digest. The first link uses the header's SHA-256 as its predecessor. The link
+is SHA-256 of `Zenon/PTLC/v1/musig2/anchored-use` followed by a NUL byte, the
+predecessor digest, the nonce identity, and the context digest. Each file holds
+at most 16,384 entries in this prototype.
+
+The journal checks exact agreement, the pool ID, chain links, and unique
+nonce identities before admitting a producer. Both appends sync before it
+calls the producer. A failed append or observed path or length change
+quarantines that instance. On reopen, incomplete or divergent histories
+require external reconciliation. The prototype leaves both histories intact.
+
+Retaining one current copy detects the other copy's restoration. A matched
+rollback of both copies to a valid older history defeats that detection.
+The caller controls the filesystem, provisioning, and restore boundary.
+The basic marker format and the anchored format use dedicated directories.
+The [native anchored-journal record](evidence/anchored-nonce-journal.json)
+covers one-sided restore, torn records, ownership exclusion, and process crash
+after both records sync.
 
 ## Browser package
 

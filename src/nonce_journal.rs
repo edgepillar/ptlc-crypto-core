@@ -2,7 +2,7 @@
 
 extern crate std;
 
-use sha2::{Digest, Sha256};
+use sha2::{Digest, Sha256, digest::Output};
 use std::{
     format,
     fs::{self, File, Metadata, OpenOptions},
@@ -15,12 +15,15 @@ use crate::musig2_compat::{decode_public_nonce, round::RevealedRound};
 
 const RECORD_VERSION: &[u8] = b"PTLC-NONCE-USE-v1\0";
 
+pub mod anchored;
+
 #[derive(Debug)]
 pub enum NonceUseError {
     InvalidDirectory,
     InvalidPublicNonce,
     UnexpectedLocalNonce,
     AlreadyUsed,
+    AnchoredDirectory,
     Storage(io::Error),
 }
 
@@ -36,25 +39,29 @@ impl From<io::Error> for NonceUseError {
 /// under trusted control. The directory must remain in place for the lifetime
 /// of the pool.
 pub struct NonceJournal {
-    path: PathBuf,
-    directory: File,
+    directory: JournalDirectory,
 }
 
-impl NonceJournal {
-    pub fn open(path: &Path) -> Result<Self, NonceUseError> {
+struct JournalDirectory {
+    path: PathBuf,
+    file: File,
+}
+
+impl JournalDirectory {
+    fn open(path: &Path) -> Result<Self, NonceUseError> {
         let path = std::path::absolute(path)?;
         let metadata = fs::symlink_metadata(&path)?;
         if !metadata.is_dir() || metadata.mode() & 0o077 != 0 {
             return Err(NonceUseError::InvalidDirectory);
         }
-        let directory = File::open(&path)?;
-        let journal = Self { path, directory };
-        journal.check_directory(&metadata)?;
-        Ok(journal)
+        let file = File::open(&path)?;
+        let directory = Self { path, file };
+        directory.check(&metadata)?;
+        Ok(directory)
     }
 
-    fn check_directory(&self, path_metadata: &Metadata) -> Result<(), NonceUseError> {
-        let opened = self.directory.metadata()?;
+    fn check(&self, path_metadata: &Metadata) -> Result<(), NonceUseError> {
+        let opened = self.file.metadata()?;
         if !path_metadata.is_dir()
             || path_metadata.mode() & 0o077 != 0
             || (path_metadata.dev(), path_metadata.ino()) != (opened.dev(), opened.ino())
@@ -62,6 +69,31 @@ impl NonceJournal {
             return Err(NonceUseError::InvalidDirectory);
         }
         Ok(())
+    }
+}
+
+fn nonce_identity(public_nonce: &[u8; 66]) -> Result<Output<Sha256>, NonceUseError> {
+    decode_public_nonce(public_nonce).ok_or(NonceUseError::InvalidPublicNonce)?;
+    let mut identity = Sha256::new();
+    identity.update(b"Zenon/PTLC/v1/musig2/nonce-use\0");
+    identity.update(public_nonce);
+    Ok(identity.finalize())
+}
+
+impl NonceJournal {
+    pub fn open(path: &Path) -> Result<Self, NonceUseError> {
+        let journal = Self { directory: JournalDirectory::open(path)? };
+        journal.check_unanchored()?;
+        Ok(journal)
+    }
+
+    fn check_unanchored(&self) -> Result<(), NonceUseError> {
+        self.directory.check(&fs::symlink_metadata(&self.directory.path)?)?;
+        match fs::symlink_metadata(self.directory.path.join(anchored::LOG_NAME)) {
+            Ok(_) => Err(NonceUseError::AnchoredDirectory),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error.into()),
+        }
     }
 
     /// Invoke a local producer only after the record and its directory sync.
@@ -74,12 +106,9 @@ impl NonceJournal {
         context_digest: &[u8; 32],
         produce: impl FnOnce() -> T,
     ) -> Result<T, NonceUseError> {
-        decode_public_nonce(public_nonce).ok_or(NonceUseError::InvalidPublicNonce)?;
-        let mut identity = Sha256::new();
-        identity.update(b"Zenon/PTLC/v1/musig2/nonce-use\0");
-        identity.update(public_nonce);
-        let path = self.path.join(format!("used-{:x}", identity.finalize()));
-        self.check_directory(&fs::symlink_metadata(&self.path)?)?;
+        let identity = nonce_identity(public_nonce)?;
+        let path = self.directory.path.join(format!("used-{identity:x}"));
+        self.check_unanchored()?;
 
         let mut record = match OpenOptions::new()
             .write(true)
@@ -96,7 +125,7 @@ impl NonceJournal {
         record.write_all(RECORD_VERSION)?;
         record.write_all(context_digest)?;
         record.sync_all()?;
-        self.directory.sync_all()?;
+        self.directory.file.sync_all()?;
         Ok(produce())
     }
 

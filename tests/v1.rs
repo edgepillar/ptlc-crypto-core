@@ -414,4 +414,33 @@ mod legacy {
         assert!(matches!(journal.consume_round_before(&round, 0, &f.nonces[0], || panic!("retried signer")),
             Err(NonceUseError::AlreadyUsed)));
     }
+
+    #[cfg(all(feature = "nonce-journal", unix))]
+    #[test]
+    fn anchored_round_consumption_binds_the_checked_nonce_and_digest() {
+        use ptlc_crypto_core::nonce_journal::{
+            NonceUseError,
+            anchored::{AnchorError, AnchoredNonceJournal},
+        };
+        use std::{env, fs, os::unix::fs::DirBuilderExt, process};
+
+        let f = RoundFixture::load(1);
+        let round = f.prepare().freeze(&f.commitments).unwrap().reveal(&f.nonces).unwrap();
+        let dir = env::temp_dir().join(format!("ptlc-anchored-round-{}", process::id()));
+        let primary = dir.join("primary");
+        let anchor = dir.join("anchor");
+        for path in [&primary, &anchor] {
+            fs::DirBuilder::new().mode(0o700).recursive(true).create(path).unwrap();
+        }
+        let mut journal = AnchoredNonceJournal::initialize(&primary, &anchor, &f.id).unwrap();
+        assert!(matches!(
+            journal.consume_round_before(&round, 0, &f.nonces[1], || panic!("wrong signer")),
+            Err(AnchorError::Nonce(NonceUseError::UnexpectedLocalNonce))
+        ));
+        journal.consume_round_before(&round, 0, &f.nonces[0], || {
+            let local = fs::read(primary.join("nonce-chain-v1")).unwrap();
+            assert_eq!(local, fs::read(anchor.join("nonce-chain-v1")).unwrap());
+            assert_eq!(&local[local.len() - 64..local.len() - 32], &f.digest);
+        }).unwrap();
+    }
 }
