@@ -19,6 +19,9 @@ use zeroize::{Zeroize, Zeroizing};
 #[cfg(feature = "musig2")]
 pub mod musig2_compat;
 
+#[cfg(feature = "nom-unlock")]
+pub mod nom_unlock;
+
 #[cfg(all(feature = "nonce-journal", unix))]
 pub mod nonce_journal;
 

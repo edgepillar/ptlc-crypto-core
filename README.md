@@ -230,6 +230,32 @@ The [prefix recovery record](evidence/anchored-prefix-recovery.json) covers a
 process crash between the two syncs, explicit recovery in both directions,
 and preservation of rejected histories.
 
+## Fixed-recipient NoM unlock evidence
+
+The `nom-unlock` feature implements the BIP340 fixed-recipient profile from
+go-zenon 0.0.11-rc3.
+`FixedUnlock` derives SHA3-256 over the ASCII domain `zenon-ptlc-unlock:v1`,
+the big-endian chain ID, the PTLC contract address, point type `1`, the
+entry ID, and the payable 20-byte destination.
+[Pinned message definition](https://github.com/zenon-network/go-zenon/blob/d44923bb3407adb8fe7649d33e6b4e47af861cd7/vm/embedded/definition/ptlc.go#L421-L429).
+
+`extract_from_call` takes the retained entry key, adaptor point and pre-signature
+along with supplied send metadata and canonical ABI data. It checks the chain,
+contract and entry. `Unlock` binds the destination to the sender. `ProxyUnlock`
+binds it to the address in the call. Both methods require a 64-byte BIP340
+witness. A matching pre-signature and completed signature yield a witness in
+the core's zeroizing buffer.
+
+The caller establishes send provenance, entry state and the retained key. This
+profile verifies witness disclosure. Receive execution, payout and finality
+require their own evidence. The [NoM fixture](tests/nom_unlock_v1.json) selects
+two public synthetic legs and the point type `1` message rows from the frozen
+PR #138 corpus. [Native NoM verification record](evidence/nom-unlock.json).
+
+```sh
+cargo test --offline --features nom-unlock,musig2 --test nom_unlock
+```
+
 ## Browser package
 
 Build the `wasm` consumer with the WebAssembly target installed and the

@@ -9,6 +9,10 @@ The optional MuSig2 bridge uses the `k256` backend of the pinned
 [`musig2` 0.4.1](https://github.com/conduition/musig2/tree/5a09b1197b1b5c621a5a9abc60fa95fa84a1da30).
 The package carries the upstream [Unlicense](https://github.com/conduition/musig2/blob/5a09b1197b1b5c621a5a9abc60fa95fa84a1da30/LICENSE).
 
+The optional NoM profile uses RustCrypto [`sha3` 0.10.8](https://docs.rs/sha3/0.10.8/sha3/)
+with [`keccak`](https://docs.rs/keccak/0.1.6/keccak/) in its dependency graph.
+Both packages retain their MIT or Apache 2.0 license terms.
+
 The browser package uses [`wasm-bindgen` 0.2.130](https://github.com/wasm-bindgen/wasm-bindgen/releases/tag/0.2.130)
 and selects the [JavaScript backend in `getrandom` 0.2.17](https://docs.rs/getrandom/0.2.17/getrandom/#webassembly-support).
 Both packages retain their upstream MIT or Apache 2.0 license terms.
