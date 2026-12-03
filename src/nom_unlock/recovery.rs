@@ -40,6 +40,10 @@ pub struct FixedRecovery<'a> {
 }
 
 impl<'a> FixedRecovery<'a> {
+    pub fn chain_id(&self) -> u64 {
+        self.short.chain_id
+    }
+
     /// Verify the pre-signatures of two distinct entries on the same chain.
     /// The caller selects the roles, entry keys and adaptor from agreed terms.
     pub fn new(

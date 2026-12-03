@@ -43,12 +43,18 @@ pub struct UserSend<'a> {
 /// Public send fields bound to the selected hash and the sender's account key.
 pub struct VerifiedUserSend<'a> {
     hash: [u8; 32],
+    height: u64,
     call: UnlockCall<'a>,
 }
 
 impl<'a> VerifiedUserSend<'a> {
     pub fn block_hash(&self) -> &[u8; 32] {
         &self.hash
+    }
+
+    /// The sender address and account height included in the verified hash.
+    pub fn account_position(&self) -> ([u8; 20], u64) {
+        (self.call.sender, self.height)
     }
 
     pub(crate) fn call(&self) -> &UnlockCall<'a> {
@@ -105,6 +111,7 @@ impl<'a> UserSend<'a> {
         key.verify_strict(&hash, &Signature::from_bytes(signature)).map_err(|_| SendError::Signature)?;
         Ok(VerifiedUserSend {
             hash,
+            height: self.height,
             call: UnlockCall {
                 chain_id: self.chain_id,
                 contract: self.destination,
