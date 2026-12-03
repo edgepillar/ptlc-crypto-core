@@ -80,9 +80,18 @@ node wasm/tests/smoke.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core
 `verifyV1` checks public v1 bytes and `importMuSig2` imports a verified legacy
 artifact. The browser consumer selects the JavaScript backend of `getrandom`
 for the transitive MuSig2 dependency. The standalone build failure without
-that backend is retained in the MuSig2 evidence. The generated web module
-passed its Node.js smoke test. Browser engine and console integration tests
-remain pending. [Web package evidence](evidence/browser-package.json).
+that backend is retained in the MuSig2 evidence.
+
+The same generated module and Wasm binary passed in a nonpersistent macOS
+WKWebView and Node.js. Each host passed six v1 vectors, two MuSig2 aggregate
+artifacts, and twenty refusal checks. [Web package evidence](evidence/browser-package.json)
+and [WebKit evidence](evidence/webkit.json).
+
+The Rust Wasm verifier and the pinned PTLC Console `adaptorVerify` function
+both accepted six shared v1 vectors and the sixteen legacy Dart fixtures
+from the Console repository. The probe runs the Console's original TypeScript
+and exact registry dependencies in offline storage. Console call-site
+integration remains pending. [Console comparison evidence](evidence/console-parity.json).
 
 ## License
 

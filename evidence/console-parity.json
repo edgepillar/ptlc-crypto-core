@@ -1,0 +1,46 @@
+{
+  "console_archive_sha256": "78acec838506f167f16fb2554cee3d4daacd97dc9d56d20f695995a82ca0ebd6",
+  "console_dart_git_blob_sha1": "95fedf7976ef04d607956167022ce7efbe936b72",
+  "console_registry_packages": [
+    {
+      "integrity": "sha512-gbKGcRUYIjA3/zCCNaWDciTMFI0dCkvou3TL8Zmy5Nc7sJ47a0jtOeZoTaMxkuqRo9cRhjOdZJXegxYE5FN/xw==",
+      "name": "@noble/curves",
+      "sha256": "c4c5545645b8d58a080d2faf84982f6fe5dc3a0516e11de8dc571b38cab565e9",
+      "version": "1.9.7"
+    },
+    {
+      "integrity": "sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==",
+      "name": "@noble/hashes",
+      "sha256": "e8a765d92c04faaccba8776411c5038cb195f812ee629fce07e1d2e6aec80ea0",
+      "version": "1.8.0"
+    },
+    {
+      "integrity": "sha512-LcknSilhIGatDAsY1ak2I8VtGaHNhgMSYVxFrGLXv+xLHytaKZKcaUJJUE7qmBr7h33o5YQwP55pMI0xmkpJwg==",
+      "name": "bech32",
+      "sha256": "c73c08dd24fd6e59ab38353a9130623220ad428cad88283a23c7d5f3761fd5ef",
+      "version": "2.0.0"
+    }
+  ],
+  "console_revision": "3b6e5601da164c2c8a8274eac1a1a507924e9697",
+  "console_sources": {
+    "web/package.json": "13105c1bce9da5bbe81cc09227c5992d03889db64513c39253ace30aab008c05",
+    "web/src/ptlc/contract.ts": "64d8d3479882ade84153809de82858ded4bd3259fee9af94bd24a87432c7b312",
+    "web/src/ptlc/curve.ts": "f5ff7f74a5d14e942c6847f633660b9ad37042a61b962acbff2c1fe0398141bc",
+    "web/src/znn/abi.ts": "d3789883d18cb25b371145ccfff9c27f508c1c2323717946360e8496b768db5d",
+    "web/src/znn/primitives.ts": "396fad45acbde710251ef6e568c71d9e10bc3af4c4692a673426b67c63a8c2c7"
+  },
+  "legacy_dart_rows": 16,
+  "module_sha256": "69f3c23277b5a2762952b5bc0912b53254c71d433268bae39192cf6c86a4aa1d",
+  "node_version": "26.5.0",
+  "public_projection_sha256": "f40121b5757988cfd0e22143f593d527fecf0748f32c5f684e2d927a2f886723",
+  "result": "PASS",
+  "retained_stdout_sha256": "b4d44a23c082e5700b1eae143a0801af2d2c566dfd6524fdcaf5b4cd054e91e3",
+  "schema": "ptlc-console-wasm-verifier-parity-v1",
+  "shared_v1_rows": 6,
+  "source_files": {
+    "tests/v1.json": "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571",
+    "wasm/tests/cases.mjs": "a3e640b0396fcb9fcd67c48c0932859996c8dcc95f8e6be701c87d6529ff4d2e",
+    "wasm/tests/console-parity.mjs": "c40326914f0b0d863437d095479f372a1a10deea07a16c5fa41a3cdc12f58e71"
+  },
+  "wasm_sha256": "60682a576db113c3aa07db9e72b1ac47b371d20e183e094cf34b80d5a84c954a"
+}
