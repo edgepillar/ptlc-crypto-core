@@ -102,6 +102,7 @@ pub struct VerifiedOriginalSend<'a> {
     original_digest: [u8; 32],
     hash: [u8; 32],
     height: u64,
+    previous_hash: [u8; 32],
     amount: [u8; 32],
     acknowledgement: ([u8; 32], u64),
     chain_id: u64,
@@ -126,6 +127,11 @@ impl VerifiedOriginalSend<'_> {
     /// The sender address and account height included in the verified hash.
     pub fn account_position(&self) -> ([u8; 20], u64) {
         (self.sender, self.height)
+    }
+
+    /// The predecessor hash committed by the verified account signature.
+    pub fn previous_hash(&self) -> &[u8; 32] {
+        &self.previous_hash
     }
 
     pub fn amount(&self) -> &[u8; 32] {
@@ -199,6 +205,7 @@ pub fn verify_original_send<'a>(
         original_digest,
         hash: *verified.block_hash(),
         height: send.height,
+        previous_hash: send.previous_hash,
         amount: send.amount,
         acknowledgement: verified.acknowledgement(),
         chain_id: send.chain_id,

@@ -127,6 +127,8 @@ fn selected_original_recovers_the_matching_fixed_recipient_witness() {
             &fixed(&leg["hash"])).unwrap();
         let other_verified = verify_original_send(&other_call, &fixed(&other_selected["wire_sha256"]),
             &fixed(&other["hash"])).unwrap();
+        assert_eq!(verified.previous_hash(), &fixed::<32>(&leg["block"]["previous_hash_hex"]));
+        assert_eq!(other_verified.previous_hash(), &fixed::<32>(&other["block"]["previous_hash_hex"]));
         let context = |row: &Value| FixedUnlock::new(
             row["block"]["chain_id"].as_str().unwrap().parse().unwrap(),
             fixed(&row["entry_id"]), fixed(&row["block"]["address_hex"]),
