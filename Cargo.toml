@@ -1,0 +1,16 @@
+[package]
+name = "ptlc-crypto-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT OR Apache-2.0"
+description = "Offline Zenon PTLC adaptor signature verification and completion"
+publish = false
+
+[dependencies]
+schnorr_fun = { git = "https://github.com/LLFourn/secp256kfun", rev = "74d18bbf864f98e5cf7c18dcfb74ba1ecfe837ce", default-features = false }
+sha2 = { version = "=0.10.9", default-features = false }
+zeroize = { version = "=1.8.2", default-features = false }
+
+[dev-dependencies]
+serde_json = { version = "=1.0.151", default-features = false, features = ["std"] }

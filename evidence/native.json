@@ -1,0 +1,28 @@
+{
+  "cargo": "1.100.0",
+  "executed": "cargo test --offline --locked --tests",
+  "passed_tests": [
+    "shared_refusal_cases_at_core_entry_points",
+    "shared_wire_completion_and_extraction",
+    "strict_context_and_witness_checks"
+  ],
+  "resolved_lock_sha256": "b2208a23cce06c18025a8e2b6d9afb4a6c67b0d309b58411e73e86d020b4179c",
+  "result": "PASS",
+  "retained_test_stdout_sha256": "caf0f4b2469fb83596b6633a65b1c3beb61d46813fdb54ee1a1e86973bd0eaca",
+  "rustc": "1.100.0",
+  "schema": "ptlc-crypto-core-native-evidence-v1",
+  "schnorr_fun_revision": "74d18bbf864f98e5cf7c18dcfb74ba1ecfe837ce",
+  "shared_core_refusal_rows": 12,
+  "shared_positive_rows": 6,
+  "source_files": {
+    "Cargo.toml": "e2e0a55ac32ceb36765b2361b29f0a7ae2e56d5a28b8ee6d2805b682ef1abca2",
+    "src/lib.rs": "fbc5878c3091da4b1496890bcfb3eeb2e11fa687f8e8b9368541ebad069380a7",
+    "tests/v1.json": "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571",
+    "tests/v1.rs": "41a3b69bc8cdec18fdfb0a64bb05b563749d3cae60aa16d9a4f227e50002ef92"
+  },
+  "specification_revision": "91c2522b7ba60b1720936ececb2a7b1d1e217a83",
+  "staged_manifest_sha256": "8394beefbbf81afb9de153e9990276986d9649b82a9161f41627e976fb98b57f",
+  "target": "aarch64-apple-darwin",
+  "verified_registry_packages": 24,
+  "verified_workspace_archive_sha256": "59635aad16cb4e8cff0922aec64592fabf0084807a06a7bea7d9df3e863766f6"
+}

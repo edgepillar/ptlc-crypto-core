@@ -1,0 +1,13 @@
+[package]
+name = "ptlc-crypto-core-ffi"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ptlc-crypto-core = { path = ".." }
