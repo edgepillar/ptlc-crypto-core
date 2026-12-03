@@ -129,4 +129,16 @@ impl FixedUnlock {
     ) -> Result<CompletionSecret, UnlockError> {
         self.extract_from_call(entry_key, adaptor, pre, send.call())
     }
+
+    /// Recover a witness from the account-verified fields of a selected original.
+    #[cfg(feature = "nom-original")]
+    pub fn extract_from_original(
+        &self,
+        entry_key: &VerificationKey,
+        adaptor: &AdaptorPoint,
+        pre: &PreSignature,
+        send: &crate::nom_original::VerifiedOriginalSend<'_>,
+    ) -> Result<CompletionSecret, UnlockError> {
+        self.extract_from_call(entry_key, adaptor, pre, &send.call())
+    }
 }

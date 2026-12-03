@@ -281,6 +281,27 @@ receive execution. [Signed-send fixture](tests/nom_send_v1.json).
 cargo test --offline --features nom-send,musig2 --test nom_send
 ```
 
+### Exact account-block originals
+
+`nom-original` adds `verify_original_send`. It accepts a bounded protobuf
+original and two independently selected hashes. It first checks SHA-256 of
+the exact bytes. It then decodes the pinned NoM field layout and verifies the
+account-block hash and outer account signature with `UserSend::verify`.
+The returned value retains the supplied byte slice and both digests.
+[Pinned protobuf schema](https://github.com/zenon-network/go-zenon/blob/d44923bb3407adb8fe7649d33e6b4e47af861cd7/chain/nom/protobuf.proto).
+
+The research profile accepts up to 8,192 original bytes and requires the
+version 1 user-send shape. The same node hash can identify several valid
+protobuf encodings. Each encoding requires its own independently selected
+original digest. `FixedUnlock::extract_from_original` validates the inner
+witness from the decoded call of the verified original.
+[Original-byte fixture](tests/nom_original_v1.json).
+[Native verification record](evidence/nom-original.json).
+
+```sh
+cargo test --offline --features nom-original,musig2 --test nom_original
+```
+
 ## Browser package
 
 Build the `wasm` consumer with the WebAssembly target installed and the

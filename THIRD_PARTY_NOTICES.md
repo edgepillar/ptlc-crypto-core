@@ -17,6 +17,10 @@ The optional account signature verifier uses [`ed25519-dalek` 2.2.0](https://doc
 and its [`curve25519-dalek` dependency](https://docs.rs/curve25519-dalek/4.1.3/curve25519_dalek/).
 Both retain their upstream BSD 3-Clause licenses.
 
+Exact account-block decoding uses [`prost` 0.14.1](https://crates.io/crates/prost/0.14.1)
+and `prost-derive` under Apache 2.0 terms. The NoM protobuf field layout is
+attributed to the pinned go-zenon source in the README.
+
 The browser package uses [`wasm-bindgen` 0.2.130](https://github.com/wasm-bindgen/wasm-bindgen/releases/tag/0.2.130)
 and selects the [JavaScript backend in `getrandom` 0.2.17](https://docs.rs/getrandom/0.2.17/getrandom/#webassembly-support).
 Both packages retain their upstream MIT or Apache 2.0 license terms.

@@ -25,6 +25,9 @@ pub mod nom_unlock;
 #[cfg(feature = "nom-send")]
 pub mod nom_send;
 
+#[cfg(feature = "nom-original")]
+pub mod nom_original;
+
 #[cfg(all(feature = "nonce-journal", unix))]
 pub mod nonce_journal;
 

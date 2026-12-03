@@ -1,0 +1,144 @@
+#![cfg(feature = "nom-original")]
+
+use ptlc_crypto_core::{
+    nom_original::{OriginalError, verify_original_send},
+    nom_send::SendError,
+};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+fn fixture() -> Value {
+    let raw = include_bytes!("nom_original_v1.json");
+    let digest = "edcc3975e31a9bf51950de5ba969e41e5c1bb8dab34e2b7a6e4079640024c813";
+    assert_eq!(format!("{:x}", Sha256::digest(raw)), digest);
+    serde_json::from_slice(raw).unwrap()
+}
+
+fn hex(field: &Value) -> Vec<u8> {
+    let text = field.as_str().unwrap();
+    assert!(text.is_ascii() && text.len() % 2 == 0);
+    (0..text.len()).step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+fn fixed<const N: usize>(field: &Value) -> [u8; N] {
+    hex(field).try_into().unwrap()
+}
+
+fn original<'a>(cases: &'a [Value], leg: &Value) -> &'a Value {
+    cases.iter().find(|row| &row["leg"] == leg && row["kind"] == "original").unwrap()
+}
+
+#[test]
+fn verifies_each_selected_original_and_keeps_its_exact_bytes() {
+    let suite = fixture();
+    let cases = suite["cases"].as_array().unwrap();
+    let valid: Vec<_> = cases.iter().filter(|row| row["expected"] == "valid").collect();
+    assert_eq!(valid.len(), 12);
+    for row in valid {
+        let wire = hex(&row["wire_hex"]);
+        let digest = fixed(&row["wire_sha256"]);
+        let hash = fixed(&row["block_hash"]);
+        let send = verify_original_send(&wire, &digest, &hash).unwrap();
+        assert_eq!(send.original(), wire.as_slice(), "{}", row["id"]);
+        assert_eq!(send.original().as_ptr(), wire.as_ptr());
+        assert_eq!(send.original_digest(), &digest);
+        assert_eq!(send.block_hash(), &hash);
+    }
+}
+
+#[test]
+fn refuses_alias_substitution_and_a_different_selected_block() {
+    let suite = fixture();
+    let cases = suite["cases"].as_array().unwrap();
+    let aliases: Vec<_> = cases.iter().filter(|row| row["expected"] == "valid" && row["kind"] != "original").collect();
+    assert_eq!(aliases.len(), 10);
+    for row in aliases {
+        let base = original(cases, &row["leg"]);
+        let wire = hex(&row["wire_hex"]);
+        assert_eq!(row["block_hash"], base["block_hash"]);
+        assert_ne!(row["wire_sha256"], base["wire_sha256"]);
+        assert_eq!(verify_original_send(&wire, &fixed(&base["wire_sha256"]), &fixed(&base["block_hash"])).err(),
+            Some(OriginalError::OriginalDigest));
+    }
+    let base = original(cases, &Value::from("long"));
+    let other = original(cases, &Value::from("short"));
+    assert_ne!(base["block_hash"], other["block_hash"]);
+    assert_eq!(verify_original_send(&hex(&base["wire_hex"]), &fixed(&base["wire_sha256"]),
+        &fixed(&other["block_hash"])).err(), Some(OriginalError::Send(SendError::Hash)));
+}
+
+#[test]
+fn refuses_invalid_selected_originals_and_bounds_the_wire() {
+    let suite = fixture();
+    let cases = suite["cases"].as_array().unwrap();
+    let invalid: Vec<_> = cases.iter().filter(|row| row["expected"] != "valid").collect();
+    assert_eq!(invalid.len(), 12);
+    for row in invalid {
+        let expected = match row["expected"].as_str().unwrap() {
+            "encoding" => OriginalError::Encoding,
+            "hash" => OriginalError::Send(SendError::Hash),
+            "signature" => OriginalError::Send(SendError::Signature),
+            _ => panic!("unexpected frozen test case"),
+        };
+        assert_eq!(verify_original_send(&hex(&row["wire_hex"]), &fixed(&row["wire_sha256"]),
+            &fixed(&row["block_hash"])).err(), Some(expected), "{}", row["id"]);
+    }
+    assert_eq!(verify_original_send(&[], &[0; 32], &[0; 32]).err(), Some(OriginalError::Size));
+    assert_eq!(verify_original_send(&[0; 8193], &[0; 32], &[0; 32]).err(), Some(OriginalError::Size));
+    let base = original(cases, &Value::from("long"));
+    let mut with_descendant = hex(&base["wire_hex"]);
+    with_descendant.extend_from_slice(&[0x6a, 0]);
+    let digest = Sha256::digest(&with_descendant).into();
+    assert_eq!(verify_original_send(&with_descendant, &digest, &fixed(&base["block_hash"])).err(),
+        Some(OriginalError::Send(SendError::Profile)));
+}
+
+#[cfg(feature = "musig2")]
+#[test]
+fn selected_original_recovers_the_matching_fixed_recipient_witness() {
+    use ptlc_crypto_core::{
+        AdaptorPoint, VerificationKey, musig2_compat::import_legacy,
+        nom_unlock::{FixedUnlock, UnlockError},
+    };
+
+    let suite = fixture();
+    let cases = suite["cases"].as_array().unwrap();
+    let signed_raw = include_bytes!("nom_send_v1.json");
+    assert_eq!(format!("{:x}", Sha256::digest(signed_raw)),
+        "0474c6b5d2e98da3c6ce574d45315b2c87c8527c8a5a46be324d0cc566401496");
+    let signed: Value = serde_json::from_slice(signed_raw).unwrap();
+    let contexts = signed["vectors"].as_array().unwrap();
+    assert_eq!(contexts.len(), 2);
+    for index in 0..2 {
+        let leg = &contexts[index];
+        let other = &contexts[1 - index];
+        let selected = original(cases, &leg["leg"]);
+        let other_selected = original(cases, &other["leg"]);
+        assert_eq!(selected["wire_sha256"], leg["fixture_original_sha256"]);
+        assert_eq!(other_selected["wire_sha256"], other["fixture_original_sha256"]);
+        let call = hex(&selected["wire_hex"]);
+        let other_call = hex(&other_selected["wire_hex"]);
+        let verified = verify_original_send(&call, &fixed(&selected["wire_sha256"]),
+            &fixed(&leg["hash"])).unwrap();
+        let other_verified = verify_original_send(&other_call, &fixed(&other_selected["wire_sha256"]),
+            &fixed(&other["hash"])).unwrap();
+        let context = |row: &Value| FixedUnlock::new(
+            row["block"]["chain_id"].as_str().unwrap().parse().unwrap(),
+            fixed(&row["entry_id"]), fixed(&row["block"]["address_hex"]),
+        ).unwrap();
+        let local = context(leg);
+        let remote = context(other);
+        let adaptor = AdaptorPoint::from_bytes(fixed(&leg["adaptor_point"])).unwrap();
+        let key = VerificationKey::from_bytes(fixed(&leg["entry_key"])).unwrap();
+        let other_key = VerificationKey::from_bytes(fixed(&other["entry_key"])).unwrap();
+        let pre = import_legacy(&hex(&leg["legacy_pre_signature"]), &key, &adaptor, local.message()).unwrap();
+        let other_pre = import_legacy(&hex(&other["legacy_pre_signature"]), &other_key, &adaptor, remote.message()).unwrap();
+        let witness = local.extract_from_original(&key, &adaptor, &pre, &verified).unwrap();
+        let other_pre = other_pre.verify(&other_key, &adaptor, remote.message()).unwrap();
+        assert_eq!(other_pre.complete(&witness).unwrap(), fixed::<64>(&other["completed_signature"]));
+        assert_eq!(local.extract_from_original(&key, &adaptor, &pre, &other_verified).err(),
+            Some(UnlockError::Entry));
+    }
+}
