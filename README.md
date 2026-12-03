@@ -13,6 +13,11 @@ scalar type is copyable and the prototype has no guarantee for its internal
 temporary copies. Application and core use remain **NO-GO** pending independent
 review.
 
+The public `taproot::TwoLeafCommitment` computes the BIP341 leaf hashes,
+branch commitment, output script and one-sibling control blocks for two
+base-version tapscripts. It uses the pinned public secp256k1 operations.
+[BIP341](https://github.com/bitcoin/bips/blob/13283d7a644ba8e98efe41b937e921aa25328352/bip-0341.mediawiki).
+
 ## Offline tests
 
 ```sh

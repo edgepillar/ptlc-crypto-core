@@ -5,6 +5,12 @@ adaptor signature API. Consult the dependency's 0BSD license and the notices
 for code embedded in its `secp256kfun` backend. The `sha2`, `zeroize`, and
 test-only `serde_json` packages retain their upstream licenses.
 
+The public Taproot commitment code implements the BIP341 specification
+using the same pinned secp256k1 dependency. The conformance test independently
+reconstructs the fourth-indexed BIP341 wallet vector's two-leaf output and
+control blocks from its public parameters. The BIP text carries BSD-3-Clause.
+[Pinned BIP341 wallet vectors](https://github.com/bitcoin/bips/blob/13283d7a644ba8e98efe41b937e921aa25328352/bip-0341/wallet-test-vectors.json).
+
 The optional MuSig2 bridge uses the `k256` backend of the pinned
 [`musig2` 0.4.1](https://github.com/conduition/musig2/tree/5a09b1197b1b5c621a5a9abc60fa95fa84a1da30).
 The package carries the upstream [Unlicense](https://github.com/conduition/musig2/blob/5a09b1197b1b5c621a5a9abc60fa95fa84a1da30/LICENSE).

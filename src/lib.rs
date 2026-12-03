@@ -16,6 +16,8 @@ use schnorr_fun::{
 use sha2::Sha256;
 use zeroize::{Zeroize, Zeroizing};
 
+pub mod taproot;
+
 #[cfg(feature = "musig2")]
 pub mod musig2_compat;
 
