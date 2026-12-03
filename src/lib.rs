@@ -176,8 +176,7 @@ impl VerifiedPreSignature<'_> {
         Ok(signature.to_bytes())
     }
 
-    /// Recover the witness disclosed by a valid matching BIP340 signature.
-    pub fn extract(&self, bytes: &[u8]) -> Result<[u8; 32], Error> {
+    fn validate_completion(&self, bytes: &[u8]) -> Result<Signature, Error> {
         let wire: [u8; SIGNATURE_BYTES] = bytes.try_into().map_err(|_| Error::Length)?;
         if wire[..32] != self.pre.0.R.to_xonly_bytes() {
             return Err(Error::NonceMismatch);
@@ -187,7 +186,13 @@ impl VerifiedPreSignature<'_> {
         if !schnorr.verify(&self.key.0, Message::raw(self.message), &signature) {
             return Err(Error::Signature);
         }
-        schnorr
+        Ok(signature)
+    }
+
+    /// Recover the witness disclosed by a valid matching BIP340 signature.
+    pub fn extract(&self, bytes: &[u8]) -> Result<[u8; 32], Error> {
+        let signature = self.validate_completion(bytes)?;
+        Schnorr::<Sha256>::verify_only()
             .recover_decryption_key(&self.adaptor.0, &self.pre.0, &signature)
             .map(|scalar| scalar.to_bytes())
             .ok_or(Error::Witness)

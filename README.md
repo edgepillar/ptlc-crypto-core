@@ -302,6 +302,24 @@ witness from the decoded call of the verified original.
 cargo test --offline --features nom-original,musig2 --test nom_original
 ```
 
+### Paired recovery
+
+`nom_unlock::recovery::FixedRecovery` checks the two retained pre-signatures
+against distinct fixed-recipient entries on one chain and a single compressed
+adaptor point. The caller supplies the roles and keys from the agreed terms.
+`recover_from_short` verifies and extracts the witness from an account-verified
+short original. It returns the long leg's public BIP340 completion together
+with the short block hash and original digest. Its witness buffer is wiped
+on drop.
+
+`check_long_original` checks a separately selected, account-verified long
+original against the retained completion. It validates the entry, recipient,
+pre-signature nonce and BIP340 signature without deriving the witness again.
+The caller selects the exact originals, establishes their observation
+provenance, and enforces its durable recovery and handoff policy. This
+interface issues no account signature or chain outcome.
+[Paired recovery verification record](evidence/nom-paired-recovery.json).
+
 ## Browser package
 
 Build the `wasm` consumer with the WebAssembly target installed and the

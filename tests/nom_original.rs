@@ -100,7 +100,10 @@ fn refuses_invalid_selected_originals_and_bounds_the_wire() {
 fn selected_original_recovers_the_matching_fixed_recipient_witness() {
     use ptlc_crypto_core::{
         AdaptorPoint, VerificationKey, musig2_compat::import_legacy,
-        nom_unlock::{FixedUnlock, UnlockError},
+        nom_unlock::{
+            FixedUnlock, UnlockError,
+            recovery::{FixedRecovery, RecoveryError, RecoveryLeg},
+        },
     };
 
     let suite = fixture();
@@ -136,9 +139,47 @@ fn selected_original_recovers_the_matching_fixed_recipient_witness() {
         let pre = import_legacy(&hex(&leg["legacy_pre_signature"]), &key, &adaptor, local.message()).unwrap();
         let other_pre = import_legacy(&hex(&other["legacy_pre_signature"]), &other_key, &adaptor, remote.message()).unwrap();
         let witness = local.extract_from_original(&key, &adaptor, &pre, &verified).unwrap();
-        let other_pre = other_pre.verify(&other_key, &adaptor, remote.message()).unwrap();
-        assert_eq!(other_pre.complete(&witness).unwrap(), fixed::<64>(&other["completed_signature"]));
+        let remote_pre = other_pre.verify(&other_key, &adaptor, remote.message()).unwrap();
+        assert_eq!(remote_pre.complete(&witness).unwrap(), fixed::<64>(&other["completed_signature"]));
         assert_eq!(local.extract_from_original(&key, &adaptor, &pre, &other_verified).err(),
             Some(UnlockError::Entry));
+
+        let short = || RecoveryLeg { unlock: &local, entry_key: &key, pre_signature: &pre };
+        let long = || RecoveryLeg {
+            unlock: &remote, entry_key: &other_key, pre_signature: &other_pre,
+        };
+        let pair = FixedRecovery::new(short(), long(), &adaptor).unwrap();
+        let completion = pair.recover_from_short(&verified).unwrap();
+        assert_eq!(completion.signature, fixed::<64>(&other["completed_signature"]));
+        assert_eq!(&completion.short_block_hash, verified.block_hash());
+        assert_eq!(&completion.short_original_digest, verified.original_digest());
+        assert_eq!(pair.recover_from_short(&other_verified).err(),
+            Some(RecoveryError::Short(UnlockError::Entry)));
+
+        let reopened_pair = FixedRecovery::new(short(), long(), &adaptor).unwrap();
+        reopened_pair.check_long_original(&completion.signature, &other_verified).unwrap();
+        assert_eq!(reopened_pair.check_long_original(&completion.signature, &verified),
+            Err(RecoveryError::Long(UnlockError::Entry)));
+        let mut mismatched = completion.signature;
+        mismatched[63] ^= 1;
+        assert_eq!(reopened_pair.check_long_original(&mismatched, &other_verified),
+            Err(RecoveryError::CompletionMismatch));
+
+        assert_eq!(FixedRecovery::new(short(), short(), &adaptor).err(),
+            Some(RecoveryError::SameEntry));
+        let chain = other["block"]["chain_id"].as_str().unwrap().parse::<u64>().unwrap();
+        let different_chain = FixedUnlock::new(chain + 1, fixed(&other["entry_id"]),
+            fixed(&other["block"]["address_hex"])).unwrap();
+        let foreign = RecoveryLeg { unlock: &different_chain, ..long() };
+        assert_eq!(FixedRecovery::new(short(), foreign, &adaptor).err(),
+            Some(RecoveryError::DifferentChains));
+        let substituted = RecoveryLeg { pre_signature: &pre, ..long() };
+        assert!(matches!(FixedRecovery::new(short(), substituted, &adaptor).err(),
+            Some(RecoveryError::Long(UnlockError::Core(_)))));
+        let mut opposite_adaptor = fixed::<33>(&leg["adaptor_point"]);
+        opposite_adaptor[0] ^= 1;
+        let opposite_adaptor = AdaptorPoint::from_bytes(opposite_adaptor).unwrap();
+        assert!(matches!(FixedRecovery::new(short(), long(), &opposite_adaptor).err(),
+            Some(RecoveryError::Short(UnlockError::Core(_)))));
     }
 }
