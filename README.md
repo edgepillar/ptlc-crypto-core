@@ -46,6 +46,38 @@ The [C ABI smoke record](evidence/c-abi.json) covers a valid pre-signature,
 a wrong message, and an invalid encoding on macOS ARM64. The smoke run linked
 the wrapper to the core library from the verified native build.
 
+### Native verification worker
+
+The optional `ptlc-verify-worker` binary handles one public verification
+request over stdin and returns one binary response over stdout. Build it with
+the existing cached dependencies.
+
+```sh
+cargo build --offline --release --features verify-worker --bin ptlc-verify-worker
+cargo test --offline --release --features verify-worker --test verify_worker
+```
+
+The request is 164 bytes in this order.
+
+| Field | Bytes | Value |
+| --- | ---: | --- |
+| Version | 1 | `01` |
+| Operation | 1 | `01` verifies canonical v1. `02` verifies and imports legacy MuSig2. |
+| Verification key | 32 | BIP340 x-only encoding |
+| Adaptor point | 33 | Compressed SEC1 including parity |
+| Message | 32 | BIP340 digest |
+| Pre-signature | 65 | Encoding selected by the operation |
+
+Close stdin after sending the frame. Extra or missing bytes refuse the request.
+An accepted request returns `01 00` followed by the 65-byte canonical v1
+pre-signature. A refused request returns `01 01`. A failed pipe or other I/O
+error exits with status 1. The caller checks the entire response and process
+exit status, and controls the process deadline. The worker accepts public
+inputs and uses the existing core verification APIs in its own process.
+
+The [native worker verification record](evidence/native-verifier-worker.json)
+identifies the tested release binary, process tests, and artifact privacy checks.
+
 ## MuSig2 compatibility
 
 Enable the `musig2` feature to convert a pinned legacy MuSig2 pre-signature
