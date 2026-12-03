@@ -1,0 +1,26 @@
+{
+  "default_tests_passed": 3,
+  "frozen_aggregate_pairs_matched": 2,
+  "musig2_archive_sha256": "c2dec03322833266bffdd5c654c2016f171b5f9e970deb6f833bbd1c48e2253c",
+  "musig2_revision": "5a09b1197b1b5c621a5a9abc60fa95fa84a1da30",
+  "musig2_tests_passed": 5,
+  "resolved_lock_sha256": "ab9e2dcf87603655d4396d64dda3e1eab64e10c2051893f18e019c014eebdc5e",
+  "result": "PASS",
+  "retained_default_stdout_sha256": "04954d56e1b60106b984599d57b90dd739562e148376fae132b3cebfdbfffb51",
+  "retained_musig2_stdout_sha256": "fa50259f3ffca9524dd7de11f97d2df1d3fffcfbaa3dd7acd06e6faf70c677ef",
+  "retained_standalone_wasm_stderr_sha256": "e3efff24d0af890d0049567e684805c9564bc33a53a7900f3360ecc49cf0738d",
+  "rustc": "1.100.0",
+  "schema": "ptlc-crypto-core-musig2-native-v1",
+  "shared_v1_round_trips": 6,
+  "source_files": {
+    "Cargo.toml": "e631155c305ca420914c0d86acf4873cd25ceba269148f650c4fdc45dfb2ca06",
+    "src/lib.rs": "17638fe713e84614395831188cc7d1f926b0ec944be1517066ec0108b4f548f3",
+    "src/musig2_compat.rs": "ed66070c25ab6c353cc5f765465df008030209aee47e075b157fd7dbbcb67015",
+    "tests/musig2_public_v1.json": "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3",
+    "tests/v1.json": "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571",
+    "tests/v1.rs": "ec178f61df4b85f5714168fb45dca142b57961f73ca33a49e8554b27657fb323"
+  },
+  "staged_manifest_sha256": "44a172911d55959dd464448dba78075be4a70feab2c3a8c44889030b69a507d3",
+  "standalone_wasm_feature_result": "FAILED_GETRANDOM_BACKEND_UNSELECTED",
+  "target": "aarch64-apple-darwin"
+}

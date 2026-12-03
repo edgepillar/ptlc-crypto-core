@@ -1,2 +1,4 @@
 /target/
 /ffi/target/
+/wasm/target/
+/wasm/pkg/

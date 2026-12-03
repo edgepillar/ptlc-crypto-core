@@ -1,0 +1,26 @@
+{
+  "schema": "ptlc-crypto-core-musig2-public-v1",
+  "source_revision": "e6ee348c6520a2a0862e421347547dfeca346356",
+  "source_sha256": {
+    "nonce_rounds.json": "26cf3dc8218f747c2472ff7078991cd8ea7c3c101dc0a0085f2d635bc7d23a8c",
+    "public_nonce_intents.json": "2843b65c17823ea4107e287a9ff58b93eec30ea626e20668167ce92540e24813"
+  },
+  "vectors": [
+    {
+      "adaptor_point": "02989c0b76cb563971fdc9bef31ec06c3560f3249d6ee9e5d83c57625596e05f6f",
+      "completed_signature": "e0090f4b163f378615adf8167d58821b7e38b4e8273e6125981a16f7612f00169e172ebec7eb6293705c50f268055ef575aca040b2a31bc671dc8f08f0bc92f7",
+      "legacy_wire": "034b0e2145b696f484e5fe60c2faad725573ca7f044bad6ed05b888d725c98277aa51e35c5cef2699a776357f96f0c65fc7cb3a747b9aa22cd78e3960ff7c399fe",
+      "message": "139aa1aa431a52ae7e461638f81cb1e3395e38c6ef815c5c202fabbcbd23530f",
+      "name": "bitcoin",
+      "public_key": "04812b3a096ac30b5c6beb21812ec7a5504abf47199e0c7f00b3708808061c5a"
+    },
+    {
+      "adaptor_point": "02989c0b76cb563971fdc9bef31ec06c3560f3249d6ee9e5d83c57625596e05f6f",
+      "completed_signature": "9e3bd36c01880753412ac83bf12c7d599b0adf59f0cd918e0f35cf8136ecd3c15b963cfa0ae435b89ae7e410a9d7b923818cb795cc8ae943490b1a443f9fab33",
+      "legacy_wire": "02ac3e23f93ad78ec7441c7d8d2d79b80d180412229b42577677a303061260a227548f35f303dd2eb193e0dd09a2d0b21c7a85b08ec583e23c4204133d3898a42c",
+      "message": "e357d6597d0149f0adb2ab0f0d7dff932412e2f55fd9b94bb9301c8ccf9df974",
+      "name": "zenon",
+      "public_key": "b6968afcd8cca764d730f334c0b1652ee6d8cc090d400157a94f68966792a2e3"
+    }
+  ]
+}

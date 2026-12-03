@@ -1,0 +1,28 @@
+{
+  "core_v1_rows": 6,
+  "js_target": "web",
+  "module_sha256": "69f3c23277b5a2762952b5bc0912b53254c71d433268bae39192cf6c86a4aa1d",
+  "musig2_aggregate_pairs": 2,
+  "node_smoke_stdout_sha256": "7788d97e0905b77f5411cb8d935ab863cc4f7c8d50f674688c672042dadc4ccc",
+  "node_version": "26.5.0",
+  "packages": 49,
+  "resolved_lock_sha256": "49caf4198b2a4ed57f8e8abcdf38942b36db0289a0a252d156959a75116d38b4",
+  "result": "PASS",
+  "schema": "ptlc-crypto-core-browser-package-evidence-v1",
+  "sdk_std_sha256": "19b7954d650fc0d22767eceb76b8e03d07ce0d6a9f4234f33c32a17ee8d6d7b9",
+  "source_files": {
+    "Cargo.toml": "e631155c305ca420914c0d86acf4873cd25ceba269148f650c4fdc45dfb2ca06",
+    "src/lib.rs": "17638fe713e84614395831188cc7d1f926b0ec944be1517066ec0108b4f548f3",
+    "src/musig2_compat.rs": "ed66070c25ab6c353cc5f765465df008030209aee47e075b157fd7dbbcb67015",
+    "tests/musig2_public_v1.json": "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3",
+    "tests/v1.json": "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571",
+    "wasm/Cargo.toml": "006d1e4fafd043681f115e8ad5e34b674fd5f922e3bc9389f5a41f8a3c1286f3",
+    "wasm/src/lib.rs": "bc2a8c99f393ddc5790d4c3dffce2841d3b3844f3d22c71b3bd2b826ea6f664f",
+    "wasm/tests/smoke.mjs": "7d5a7ba837bbf287bb9a3bb47eac6c3dc3fd1a31a39f0520577e8601d4774534"
+  },
+  "staged_core_manifest_sha256": "44a172911d55959dd464448dba78075be4a70feab2c3a8c44889030b69a507d3",
+  "target": "wasm32-unknown-unknown",
+  "wasm_bindgen_archive_sha256": "b90ddb9357f584b1af897d58ad77e4cce2b48fc17e2a967bc249a87f72809444",
+  "wasm_bindgen_version": "0.2.130",
+  "wasm_sha256": "60682a576db113c3aa07db9e72b1ac47b371d20e183e094cf34b80d5a84c954a"
+}

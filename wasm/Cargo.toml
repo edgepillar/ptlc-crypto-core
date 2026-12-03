@@ -1,0 +1,17 @@
+[package]
+name = "ptlc-crypto-core-web"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ptlc-crypto-core = { path = "..", features = ["musig2"] }
+wasm-bindgen = "=0.2.130"
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+getrandom = { version = "=0.2.17", default-features = false, features = ["js"] }

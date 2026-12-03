@@ -133,3 +133,64 @@ fn strict_context_and_witness_checks() {
     ));
     assert_eq!(invalid_scalar, [0; 32]);
 }
+
+#[cfg(feature = "musig2")]
+mod legacy {
+    use super::{bytes, parameters, vectors};
+    use ptlc_crypto_core::musig2_compat::{export_legacy, import_legacy};
+    use ptlc_crypto_core::{AdaptorPoint, CompletionSecret, Error, VerificationKey};
+    use serde_json::Value;
+    use sha2::{Digest, Sha256};
+
+    #[test]
+    fn shared_v1_vectors_round_trip_through_musig2() {
+        let suite = vectors();
+        let rows = suite["positive"].as_array().unwrap();
+        for row in rows {
+            let (canonical, key, point, message) = parameters(row);
+            let verified = canonical.verify(&key, &point, &message).unwrap();
+            let legacy = export_legacy(&verified).unwrap();
+            let wire = canonical.to_bytes();
+            assert_ne!(legacy[..33], wire[..33]);
+            assert_eq!(legacy[33..], wire[33..]);
+            let restored = import_legacy(&legacy, &key, &point, &message).unwrap();
+            assert_eq!(restored.to_bytes(), wire);
+        }
+    }
+
+    #[test]
+    fn frozen_aggregate_records_match_their_completions() {
+        let raw = include_bytes!("musig2_public_v1.json");
+        let digest = "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3";
+        assert_eq!(format!("{:x}", Sha256::digest(raw)), digest);
+        let suite: Value = serde_json::from_slice(raw).unwrap();
+        let records = suite["vectors"].as_array().unwrap();
+        assert_eq!(records.len(), 2);
+        for row in records {
+            let key = VerificationKey::from_bytes(bytes(&row["public_key"])).unwrap();
+            let point = AdaptorPoint::from_bytes(bytes(&row["adaptor_point"])).unwrap();
+            let message = bytes(&row["message"]);
+            let legacy = bytes::<65>(&row["legacy_wire"]);
+            let signature = bytes::<64>(&row["completed_signature"]);
+            let canonical = import_legacy(&legacy, &key, &point, &message).unwrap();
+            let verified = canonical.verify(&key, &point, &message).unwrap();
+            assert_eq!(export_legacy(&verified).unwrap(), legacy);
+            let mut witness = verified.extract(&signature).unwrap();
+            let secret = CompletionSecret::from_mut_bytes(&mut witness).unwrap();
+            assert_eq!(verified.complete(&secret).unwrap(), signature);
+
+            let mut other_message = message;
+            other_message[0] ^= 1;
+            assert!(matches!(
+                import_legacy(&legacy, &key, &point, &other_message),
+                Err(Error::PreSignature)
+            ));
+            let mut invalid = legacy;
+            invalid[33..].fill(0);
+            assert!(matches!(
+                import_legacy(&invalid, &key, &point, &message),
+                Err(Error::Scalar)
+            ));
+        }
+    }
+}

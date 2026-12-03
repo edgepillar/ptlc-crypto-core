@@ -16,6 +16,9 @@ use schnorr_fun::{
 use sha2::Sha256;
 use zeroize::{Zeroize, Zeroizing};
 
+#[cfg(feature = "musig2")]
+pub mod musig2_compat;
+
 pub const PRESIGNATURE_BYTES: usize = 65;
 pub const SIGNATURE_BYTES: usize = 64;
 

@@ -33,10 +33,10 @@ tree and resolved it through a local path in its scratch manifest.
 
 ## Target builds
 
-The core library also builds offline for `wasm32-unknown-unknown` with the
-matching Rust target standard library. The [Wasm verification record](evidence/wasm.json)
-identifies the compiled library archive and its WebAssembly object members.
-A browser export package still needs its own verification.
+The core library also builds offline for `wasm32-unknown-unknown` with its
+default feature set and the matching Rust target standard library. The
+[Wasm verification record](evidence/wasm.json) identifies the compiled
+library archive and its WebAssembly object members.
 
 The [C header](ffi/include/ptlc_crypto_core.h) exposes public pre-signature
 verification through a fixed-size request passed by value. The export is in
@@ -46,7 +46,43 @@ The [C ABI smoke record](evidence/c-abi.json) covers a valid pre-signature,
 a wrong message, and an invalid encoding on macOS ARM64. The smoke run linked
 the wrapper to the core library from the verified native build.
 
-MuSig2 compatibility and a browser export package remain pending.
+## MuSig2 compatibility
+
+Enable the `musig2` feature to convert a pinned legacy MuSig2 pre-signature
+into the v1 wire. The legacy wire carries the compressed point `R`. The v1
+wire carries `R + T`, where `T` is the adaptor point. Both carry the same
+scalar. Import verifies the key, digest, and adaptor point in both backends.
+Export takes a verified v1 pre-signature and verifies the converted wire in
+MuSig2. The conversion requires finite nonce points and a nonzero scalar.
+
+The [test fixture](tests/musig2_public_v1.json) selects public fields from
+two aggregate pre-signatures in the frozen research reference. All six v1
+vectors round-tripped through both backends. Both aggregate artifacts
+matched their recorded completions. Run the feature tests offline with
+`cargo test --offline --features musig2`. [Native evidence](evidence/musig2.json).
+
+The bridge covers completed adaptor artifacts. The MuSig2 signing session
+remains pending.
+
+## Browser package
+
+Build the `wasm` consumer with the WebAssembly target installed and the
+matching `wasm-bindgen` 0.2.130 CLI available.
+
+```sh
+cargo build --offline --manifest-path wasm/Cargo.toml --target wasm32-unknown-unknown
+wasm-bindgen --target web --out-dir wasm/pkg --out-name ptlc_crypto_core \
+  wasm/target/wasm32-unknown-unknown/debug/ptlc_crypto_core_web.wasm
+node wasm/tests/smoke.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm \
+  tests/v1.json tests/musig2_public_v1.json
+```
+
+`verifyV1` checks public v1 bytes and `importMuSig2` imports a verified legacy
+artifact. The browser consumer selects the JavaScript backend of `getrandom`
+for the transitive MuSig2 dependency. The standalone build failure without
+that backend is retained in the MuSig2 evidence. The generated web module
+passed its Node.js smoke test. Browser engine and console integration tests
+remain pending. [Web package evidence](evidence/browser-package.json).
 
 ## License
 
