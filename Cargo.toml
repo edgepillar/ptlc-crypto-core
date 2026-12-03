@@ -9,6 +9,7 @@ publish = false
 
 [features]
 musig2 = ["dep:musig2"]
+nom-send = ["nom-unlock", "dep:ed25519-dalek"]
 nom-unlock = ["dep:sha3"]
 nonce-journal = ["musig2"]
 verify-worker = ["musig2"]
@@ -19,6 +20,7 @@ path = "worker/main.rs"
 required-features = ["verify-worker"]
 
 [dependencies]
+ed25519-dalek = { version = "=2.2.0", default-features = false, optional = true }
 musig2 = { git = "https://github.com/conduition/musig2", rev = "5a09b1197b1b5c621a5a9abc60fa95fa84a1da30", default-features = false, features = ["k256"], optional = true }
 schnorr_fun = { git = "https://github.com/LLFourn/secp256kfun", rev = "74d18bbf864f98e5cf7c18dcfb74ba1ecfe837ce", default-features = false }
 sha2 = { version = "=0.10.9", default-features = false }

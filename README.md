@@ -256,6 +256,31 @@ PR #138 corpus. [Native NoM verification record](evidence/nom-unlock.json).
 cargo test --offline --features nom-unlock,musig2 --test nom_unlock
 ```
 
+### Account signature and send hash
+
+`nom-send` adds `UserSend::verify` for version 1 user sends with empty
+descendants and a zero source-send hash. It computes the SHA3-256 hash of the
+306-byte NoM hash preimage, compares it with both the selected and advertised
+hashes, derives the sender address from the account key, and verifies the
+Ed25519 signature over the computed hash with `verify_strict`. The research
+profile caps send data at 4,096 bytes. The verifier consumes typed fields
+from a caller-provided decoder. The exact original serialization and its
+provenance remain separate evidence. [Pinned account-block hash source](https://github.com/zenon-network/go-zenon/blob/d44923bb3407adb8fe7649d33e6b4e47af861cd7/chain/nom/account_block.go#L283-L303).
+
+The frozen corpus contains variants with the same node hash and valid account
+signature but different SHA-256 digests of the original bytes.
+[Original-byte conformance corpus](https://github.com/edgepillar/ptlc-research/blob/e6ee348c6520a2a0862e421347547dfeca346356/compatibility/fixtures/nom_signed_originals_v1.json).
+
+`FixedUnlock::extract_from_send` takes a verified send and checks its inner
+BIP340 witness against the retained lock and recipient. Both verification
+layers operate offline. The caller still establishes chain inclusion and
+receive execution. [Signed-send fixture](tests/nom_send_v1.json).
+[Native verification record](evidence/nom-send.json).
+
+```sh
+cargo test --offline --features nom-send,musig2 --test nom_send
+```
+
 ## Browser package
 
 Build the `wasm` consumer with the WebAssembly target installed and the

@@ -22,6 +22,9 @@ pub mod musig2_compat;
 #[cfg(feature = "nom-unlock")]
 pub mod nom_unlock;
 
+#[cfg(feature = "nom-send")]
+pub mod nom_send;
+
 #[cfg(all(feature = "nonce-journal", unix))]
 pub mod nonce_journal;
 

@@ -117,4 +117,16 @@ impl FixedUnlock {
         let mut secret = verified.extract(witness)?;
         Ok(CompletionSecret::from_mut_bytes(&mut secret)?)
     }
+
+    /// Recover a witness from send fields already bound to an account signature.
+    #[cfg(feature = "nom-send")]
+    pub fn extract_from_send(
+        &self,
+        entry_key: &VerificationKey,
+        adaptor: &AdaptorPoint,
+        pre: &PreSignature,
+        send: &crate::nom_send::VerifiedUserSend<'_>,
+    ) -> Result<CompletionSecret, UnlockError> {
+        self.extract_from_call(entry_key, adaptor, pre, send.call())
+    }
 }
