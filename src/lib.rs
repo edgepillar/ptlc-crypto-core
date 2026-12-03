@@ -19,6 +19,9 @@ use zeroize::{Zeroize, Zeroizing};
 #[cfg(feature = "musig2")]
 pub mod musig2_compat;
 
+#[cfg(all(feature = "nonce-journal", unix))]
+pub mod nonce_journal;
+
 pub const PRESIGNATURE_BYTES: usize = 65;
 pub const SIGNATURE_BYTES: usize = 64;
 

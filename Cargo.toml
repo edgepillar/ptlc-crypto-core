@@ -9,6 +9,7 @@ publish = false
 
 [features]
 musig2 = ["dep:musig2"]
+nonce-journal = ["musig2"]
 
 [dependencies]
 musig2 = { git = "https://github.com/conduition/musig2", rev = "5a09b1197b1b5c621a5a9abc60fa95fa84a1da30", default-features = false, features = ["k256"], optional = true }

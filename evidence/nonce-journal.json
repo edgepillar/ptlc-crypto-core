@@ -1,0 +1,59 @@
+{
+  "application_core": "NO_GO",
+  "fixture_scope": "public nonce bytes and synthetic producer callbacks",
+  "musig2_archive_sha256": "c2dec03322833266bffdd5c654c2016f171b5f9e970deb6f833bbd1c48e2253c",
+  "musig2_revision": "5a09b1197b1b5c621a5a9abc60fa95fa84a1da30",
+  "native_tests": {
+    "default": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "passed_tests": [
+        "shared_refusal_cases_at_core_entry_points",
+        "shared_wire_completion_and_extraction",
+        "strict_context_and_witness_checks"
+      ],
+      "stderr_sha256": "a9eb624a9cd6bb8eccbbfdfd7526b11628c62d872824dafc836ca1f27b229401",
+      "stdout_sha256": "dc7f3e9b39ef525557bd394ed6b32c6498d824128e8e043b6f5f116ace83faf5"
+    },
+    "nonce-journal": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "passed_tests": [
+        "concurrent_producers_have_one_winner",
+        "crash_after_sync_blocks_production_after_reopen",
+        "incomplete_record_still_blocks_production",
+        "legacy::frozen_aggregate_records_match_their_completions",
+        "legacy::frozen_ordered_contributions_aggregate_with_context_checks",
+        "legacy::shared_v1_vectors_round_trip_through_musig2",
+        "refuses_invalid_nonce_before_creating_a_record",
+        "seals_one_nonce_across_contexts_and_reopen",
+        "shared_refusal_cases_at_core_entry_points",
+        "shared_wire_completion_and_extraction",
+        "strict_context_and_witness_checks"
+      ],
+      "stderr_sha256": "2af9e2f16a1f0868e9be03af2912718b9b1734b91ca2a264a6bdd8e496e97cba",
+      "stdout_sha256": "2b3e847ddc5e4b7fe59204a32b06325b6b5b890b99498bcf3b04f275a82f4848"
+    }
+  },
+  "private_signing": "NOT_RUN",
+  "process_crash": "SIGKILL after successful file and directory sync",
+  "registry_packages": 44,
+  "result": "PASS",
+  "rustc": "1.100.0",
+  "schema": "ptlc-crypto-core-host-nonce-journal-evidence-v1",
+  "snapshot_rollback": "NOT_ESTABLISHED",
+  "source_files": {
+    "Cargo.toml": "28f73678d6ed12d47f741fa30d78d304605652b3afe1e6538042ff5a96f1e1ba",
+    "src/lib.rs": "9e69be58e362e4a9a7e02e8ddf895263f690e1fab18ccb96a4f9deb76bbc7669",
+    "src/musig2_compat.rs": "69a97b58d736e2d117160c6bae06d3e71eaaabdae82f259a8f348356f252f231",
+    "src/nonce_journal.rs": "858efe96b6e29d35349182b4094a533eecb850759fb3cdf189d0bfb8fa9ce7a6",
+    "tests/musig2_contributions_v1.json": "057d2faadd40fbec9afcf6f31430d6acbf373b9cb7cb5605df6134982547d611",
+    "tests/musig2_public_v1.json": "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3",
+    "tests/nonce_journal.rs": "15c2771e23dcbd829e5a742b141b7dc427026ae933e6a18daa2192f0dc70b9e1",
+    "tests/v1.json": "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571",
+    "tests/v1.rs": "fcf9525fb2232ecef122acd8b13374680c8d4947db6dfe0f4257125ac8e92a36"
+  },
+  "staged_lock_sha256": "ab9e2dcf87603655d4396d64dda3e1eab64e10c2051893f18e019c014eebdc5e",
+  "staged_manifest_sha256": "5a0a57dda0373cf92aa3609500369ee639d1ce22e0c47383b7edd9c8f3b2301e",
+  "target": "aarch64-apple-darwin"
+}

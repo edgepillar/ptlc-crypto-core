@@ -77,7 +77,29 @@ aggregate pre-signatures and accepted the recorded completions. The tests also
 refused missing contributions, changed signer order and invalid partial
 signatures. [Native aggregation evidence](evidence/public-aggregation.json).
 
-The private signing session and durable nonce custody remain pending.
+### Host nonce journal prototype
+
+The Unix-only `nonce-journal` feature adds a one-use record around a local
+producer callback. The record's name hashes the canonical public nonce pair
+under `Zenon/PTLC/v1/musig2/nonce-use` followed by a NUL byte. An atomic
+exclusive create reserves that name. The callback runs after the file and
+directory sync. Matching names, including empty or partial records, block
+production across sessions and restarts. The context digest is retained in the
+record for diagnosis. If production is interrupted, the output remains unknown
+and the nonce stays consumed. The journal stores public metadata only.
+
+The caller provisions one persistent private directory on a local filesystem
+for all producers in the pool and binds the callback to the recorded public
+nonce. Entry deletion, restoration from an older snapshot, and using a second
+directory can defeat the one-use check. The prototype has no rollback anchor,
+secret nonce lifecycle, or authenticated private signing session. BIP 327
+requires single use of each secret nonce. [MuSig2 specification](https://bips.dev/327/).
+
+Run `cargo test --offline --features nonce-journal` with `TMPDIR` set to an
+owned scratch directory. The cases use synthetic callbacks and preserve their
+marker files there for inspection. They exercise retry refusal after an
+incomplete record, concurrent producers, and a child process killed after
+sync but before returning output. [Native journal evidence](evidence/nonce-journal.json).
 
 ## Browser package
 

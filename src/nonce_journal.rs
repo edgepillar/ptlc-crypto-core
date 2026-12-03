@@ -1,0 +1,104 @@
+//! Host proof of a durable one-use record for a public MuSig2 nonce.
+
+extern crate std;
+
+use musig2::{BinaryEncoding, PubNonce};
+use sha2::{Digest, Sha256};
+use std::{
+    format,
+    fs::{self, File, Metadata, OpenOptions},
+    io::{self, Write},
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
+    path::{Path, PathBuf},
+};
+
+const RECORD_VERSION: &[u8] = b"PTLC-NONCE-USE-v1\0";
+
+#[derive(Debug)]
+pub enum NonceUseError {
+    InvalidDirectory,
+    InvalidPublicNonce,
+    AlreadyUsed,
+    Storage(io::Error),
+}
+
+impl From<io::Error> for NonceUseError {
+    fn from(error: io::Error) -> Self {
+        Self::Storage(error)
+    }
+}
+
+/// An append-only set of used public nonce pairs on a local Unix filesystem.
+/// The caller provides one stable, private, durably provisioned directory for
+/// every producer sharing the nonce pool. Its ancestors and contents must be
+/// under trusted control. The directory must remain in place for the lifetime
+/// of the pool.
+pub struct NonceJournal {
+    path: PathBuf,
+    directory: File,
+}
+
+impl NonceJournal {
+    pub fn open(path: &Path) -> Result<Self, NonceUseError> {
+        let path = std::path::absolute(path)?;
+        let metadata = fs::symlink_metadata(&path)?;
+        if !metadata.is_dir() || metadata.mode() & 0o077 != 0 {
+            return Err(NonceUseError::InvalidDirectory);
+        }
+        let directory = File::open(&path)?;
+        let journal = Self { path, directory };
+        journal.check_directory(&metadata)?;
+        Ok(journal)
+    }
+
+    fn check_directory(&self, path_metadata: &Metadata) -> Result<(), NonceUseError> {
+        let opened = self.directory.metadata()?;
+        if !path_metadata.is_dir()
+            || path_metadata.mode() & 0o077 != 0
+            || (path_metadata.dev(), path_metadata.ino()) != (opened.dev(), opened.ino())
+        {
+            return Err(NonceUseError::InvalidDirectory);
+        }
+        Ok(())
+    }
+
+    /// Invoke a local producer only after the record and its directory sync.
+    /// A record with the same nonce identity always blocks a new invocation,
+    /// including after a producer failure or with a different context digest.
+    /// The caller binds the producer's nonce to these canonical public bytes.
+    pub fn consume_before<T>(
+        &self,
+        public_nonce: &[u8; 66],
+        context_digest: &[u8; 32],
+        produce: impl FnOnce() -> T,
+    ) -> Result<T, NonceUseError> {
+        let nonce = PubNonce::from_bytes(public_nonce)
+            .map_err(|_| NonceUseError::InvalidPublicNonce)?;
+        if &nonce.to_bytes() != public_nonce {
+            return Err(NonceUseError::InvalidPublicNonce);
+        }
+        let mut identity = Sha256::new();
+        identity.update(b"Zenon/PTLC/v1/musig2/nonce-use\0");
+        identity.update(public_nonce);
+        let path = self.path.join(format!("used-{:x}", identity.finalize()));
+        self.check_directory(&fs::symlink_metadata(&self.path)?)?;
+
+        let mut record = match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)
+        {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                return Err(NonceUseError::AlreadyUsed);
+            }
+            Err(error) => return Err(error.into()),
+        };
+        record.write_all(RECORD_VERSION)?;
+        record.write_all(context_digest)?;
+        record.sync_all()?;
+        self.directory.sync_all()?;
+        Ok(produce())
+    }
+}
