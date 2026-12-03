@@ -1,10 +1,11 @@
 //! Offline recovery for an agreed pair of fixed-recipient NoM entries.
 
-use super::{FixedUnlock, UnlockError};
+use super::{FixedUnlock, UnlockCall, UnlockError};
 use crate::{
     AdaptorPoint, CompletionSecret, PreSignature, SIGNATURE_BYTES, VerificationKey,
     VerifiedPreSignature,
     nom_original::VerifiedOriginalSend,
+    nom_send::VerifiedUserSend,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -73,7 +74,16 @@ impl<'a> FixedRecovery<'a> {
         &self,
         original: &VerifiedOriginalSend<'_>,
     ) -> Result<(), RecoveryError> {
-        let signature = self.short.witness(&original.call()).map_err(RecoveryError::Short)?;
+        self.check_short_call(&original.call())
+    }
+
+    /// Check an account-verified send decoded from an observation.
+    pub fn check_short_send(&self, send: &VerifiedUserSend<'_>) -> Result<(), RecoveryError> {
+        self.check_short_call(send.call())
+    }
+
+    fn check_short_call(&self, call: &UnlockCall<'_>) -> Result<(), RecoveryError> {
+        let signature = self.short.witness(call).map_err(RecoveryError::Short)?;
         self.short_pre
             .validate_completion(signature)
             .map_err(|error| RecoveryError::Short(error.into()))?;
@@ -97,22 +107,32 @@ impl<'a> FixedRecovery<'a> {
         &self,
         original: &VerifiedOriginalSend<'_>,
     ) -> Result<RecoveredCompletion, RecoveryError> {
-        let signature = self.short.witness(&original.call()).map_err(RecoveryError::Short)?;
+        Ok(RecoveredCompletion {
+            signature: self.recover_from_call(&original.call())?,
+            short_block_hash: *original.block_hash(),
+            short_original_digest: *original.original_digest(),
+        })
+    }
+
+    /// Recover a public completion from an account-verified observed send.
+    pub fn recover_from_short_send(
+        &self,
+        send: &VerifiedUserSend<'_>,
+    ) -> Result<[u8; SIGNATURE_BYTES], RecoveryError> {
+        self.recover_from_call(send.call())
+    }
+
+    fn recover_from_call(&self, call: &UnlockCall<'_>) -> Result<[u8; SIGNATURE_BYTES], RecoveryError> {
+        let signature = self.short.witness(call).map_err(RecoveryError::Short)?;
         let mut bytes = self
             .short_pre
             .extract(signature)
             .map_err(|error| RecoveryError::Short(error.into()))?;
         let witness = CompletionSecret::from_mut_bytes(&mut bytes)
             .map_err(|error| RecoveryError::Short(error.into()))?;
-        let signature = self
-            .long_pre
+        self.long_pre
             .complete(&witness)
-            .map_err(|error| RecoveryError::Long(error.into()))?;
-        Ok(RecoveredCompletion {
-            signature,
-            short_block_hash: *original.block_hash(),
-            short_original_digest: *original.original_digest(),
-        })
+            .map_err(|error| RecoveryError::Long(error.into()))
     }
 
     /// Check a separately selected long original against the retained completion.
