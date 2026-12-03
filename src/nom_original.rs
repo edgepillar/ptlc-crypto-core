@@ -102,6 +102,8 @@ pub struct VerifiedOriginalSend<'a> {
     original_digest: [u8; 32],
     hash: [u8; 32],
     height: u64,
+    amount: [u8; 32],
+    acknowledgement: ([u8; 32], u64),
     chain_id: u64,
     sender: [u8; 20],
     contract: [u8; 20],
@@ -124,6 +126,14 @@ impl VerifiedOriginalSend<'_> {
     /// The sender address and account height included in the verified hash.
     pub fn account_position(&self) -> ([u8; 20], u64) {
         (self.sender, self.height)
+    }
+
+    pub fn amount(&self) -> &[u8; 32] {
+        &self.amount
+    }
+
+    pub fn acknowledgement(&self) -> ([u8; 32], u64) {
+        self.acknowledgement
     }
 
     pub(crate) fn call(&self) -> UnlockCall<'_> {
@@ -189,6 +199,8 @@ pub fn verify_original_send<'a>(
         original_digest,
         hash: *verified.block_hash(),
         height: send.height,
+        amount: send.amount,
+        acknowledgement: verified.acknowledgement(),
         chain_id: send.chain_id,
         sender: send.sender,
         contract: send.destination,
