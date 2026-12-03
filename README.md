@@ -61,8 +61,23 @@ vectors round-tripped through both backends. Both aggregate artifacts
 matched their recorded completions. Run the feature tests offline with
 `cargo test --offline --features musig2`. [Native evidence](evidence/musig2.json).
 
-The bridge covers completed adaptor artifacts. The MuSig2 signing session
-remains pending.
+### Public contribution aggregation
+
+`verify_and_aggregate` takes the agreed signer order, the corresponding public
+nonces and partial signatures, and the expected group key, adaptor point and
+message digest. It checks the derived group key, verifies each contribution,
+and aggregates the verified set into the canonical v1 wire. The caller
+authenticates the roster and nonce commitments before using this API.
+
+The [public contribution fixture](tests/musig2_contributions_v1.json) selects
+the roster, nonces and partial signatures from the same frozen Bitcoin and
+NoM test rounds as the aggregate records. It covers a Taproot script-root
+tweak and an untweaked group key. Both rounds reproduced their recorded
+aggregate pre-signatures and accepted the recorded completions. The tests also
+refused missing contributions, changed signer order and invalid partial
+signatures. [Native aggregation evidence](evidence/public-aggregation.json).
+
+The private signing session and durable nonce custody remain pending.
 
 ## Browser package
 

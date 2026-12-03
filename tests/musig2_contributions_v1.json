@@ -1,0 +1,42 @@
+{
+  "schema": "ptlc-crypto-core-musig2-contributions-v1",
+  "source_revision": "e6ee348c6520a2a0862e421347547dfeca346356",
+  "source_sha256": {
+    "nonce_rounds.json": "26cf3dc8218f747c2472ff7078991cd8ea7c3c101dc0a0085f2d635bc7d23a8c",
+    "public_nonce_intents.json": "2843b65c17823ea4107e287a9ff58b93eec30ea626e20668167ce92540e24813"
+  },
+  "vectors": [
+    {
+      "name": "bitcoin",
+      "ordered_keys": [
+        "031b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+        "024d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      "partial_signatures": [
+        "ecebbc7b2be64315fc88e4ec694e8017fe6d4a3bbe92441af945d92c3200dfe2",
+        "39369ea02d6f7ee1ceed34e910df96f0cb5a13f911d93b10152eff05c3a15dc9"
+      ],
+      "public_nonces": [
+        "0343f2a0736dc5acc1cb9f247002445c26bb5e89ff632352f270404f190eae3deb030f1c46576e935518ae23f450ebaa171ca557c4ac1f52bbf86168d32e16b330fd",
+        "036d5e82b842c9acb143cfb0ec6decb4903983d6ecd7af19197dae5efbf6a0b1fa0396f69d10ae05abc4b45ad604d38814b7fb7b4f27eef1986665544eae32c3294e"
+      ],
+      "taproot_merkle_root": "bcd59f19efaf595770b8f19d42c62c193591a86d2dfc039e5fdc6501af935f10"
+    },
+    {
+      "name": "zenon",
+      "ordered_keys": [
+        "02531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+        "03462779ad4aad39514614751a71085f2f10e1c7a593e4e030efb5b8721ce55b0b"
+      ],
+      "partial_signatures": [
+        "0d5db526db916e1713d73270e54be99ebc0fce13b81ba8292a110f7b949b2131",
+        "473180cc284bc09a8009aa98bd84c87dbe75e27b0d683a1317f303c1a3fd82fb"
+      ],
+      "public_nonces": [
+        "0361f4afd8d2fcda2c7b2508c56a23c93acb6aa99d6aae15902ff95fcd9df79ede030b1dd98e5ec414991a00624be89052c2190c980c75073b01d790acee87bfc7b4",
+        "02fe76b041d5e23a24f1c29fdc6ba9237d18a76451e3c66c7d3e4441c1da730a070268e499dda096072905734a399f29b961c36c42208481cc8a80f41ff79185c84f"
+      ],
+      "taproot_merkle_root": null
+    }
+  ]
+}

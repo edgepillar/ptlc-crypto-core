@@ -137,10 +137,22 @@ fn strict_context_and_witness_checks() {
 #[cfg(feature = "musig2")]
 mod legacy {
     use super::{bytes, parameters, vectors};
-    use ptlc_crypto_core::musig2_compat::{export_legacy, import_legacy};
+    use ptlc_crypto_core::musig2_compat::{
+        AggregateContext, AggregateError, KeyTweak, PublicContribution, export_legacy,
+        import_legacy, verify_and_aggregate,
+    };
     use ptlc_crypto_core::{AdaptorPoint, CompletionSecret, Error, VerificationKey};
     use serde_json::Value;
     use sha2::{Digest, Sha256};
+
+    fn aggregate_records() -> Value {
+        let raw = include_bytes!("musig2_public_v1.json");
+        let digest = "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3";
+        assert_eq!(format!("{:x}", Sha256::digest(raw)), digest);
+        let value: Value = serde_json::from_slice(raw).unwrap();
+        assert_eq!(value["vectors"].as_array().unwrap().len(), 2);
+        value
+    }
 
     #[test]
     fn shared_v1_vectors_round_trip_through_musig2() {
@@ -160,12 +172,8 @@ mod legacy {
 
     #[test]
     fn frozen_aggregate_records_match_their_completions() {
-        let raw = include_bytes!("musig2_public_v1.json");
-        let digest = "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3";
-        assert_eq!(format!("{:x}", Sha256::digest(raw)), digest);
-        let suite: Value = serde_json::from_slice(raw).unwrap();
+        let suite = aggregate_records();
         let records = suite["vectors"].as_array().unwrap();
-        assert_eq!(records.len(), 2);
         for row in records {
             let key = VerificationKey::from_bytes(bytes(&row["public_key"])).unwrap();
             let point = AdaptorPoint::from_bytes(bytes(&row["adaptor_point"])).unwrap();
@@ -190,6 +198,63 @@ mod legacy {
             assert!(matches!(
                 import_legacy(&invalid, &key, &point, &message),
                 Err(Error::Scalar)
+            ));
+        }
+    }
+
+    #[test]
+    fn frozen_ordered_contributions_aggregate_with_context_checks() {
+        let raw = include_bytes!("musig2_contributions_v1.json");
+        let digest = "057d2faadd40fbec9afcf6f31430d6acbf373b9cb7cb5605df6134982547d611";
+        assert_eq!(format!("{:x}", Sha256::digest(raw)), digest);
+        let suite: Value = serde_json::from_slice(raw).unwrap();
+        let aggregate = aggregate_records();
+        let sessions = suite["vectors"].as_array().unwrap();
+        assert_eq!(sessions.len(), 2);
+
+        for (session, fixture) in sessions.iter().zip(aggregate["vectors"].as_array().unwrap()) {
+            assert_eq!(session["name"], fixture["name"]);
+            let key = VerificationKey::from_bytes(bytes(&fixture["public_key"])).unwrap();
+            let point = AdaptorPoint::from_bytes(bytes(&fixture["adaptor_point"])).unwrap();
+            let message = bytes(&fixture["message"]);
+            let tweak = if session["taproot_merkle_root"].is_null() {
+                KeyTweak::Untweaked
+            } else {
+                KeyTweak::TaprootScriptRoot(bytes(&session["taproot_merkle_root"]))
+            };
+            let context = AggregateContext {
+                expected_key: &key,
+                adaptor_point: &point,
+                message: &message,
+                tweak,
+            };
+            let mut roster: [[u8; 33]; 2] =
+                std::array::from_fn(|index| bytes(&session["ordered_keys"][index]));
+            let mut contributions: [PublicContribution; 2] =
+                std::array::from_fn(|index| PublicContribution {
+                    nonce: bytes(&session["public_nonces"][index]),
+                    partial_signature: bytes(&session["partial_signatures"][index]),
+                });
+            let pre = verify_and_aggregate(&roster, &contributions, &context).unwrap();
+            let verified = pre.verify(&key, &point, &message).unwrap();
+            assert_eq!(export_legacy(&verified).unwrap(), bytes::<65>(&fixture["legacy_wire"]));
+            let completed = bytes::<64>(&fixture["completed_signature"]);
+            assert!(verified.extract(&completed).is_ok());
+
+            assert!(matches!(
+                verify_and_aggregate(&roster, &contributions[..1], &context),
+                Err(AggregateError::ContributionCount)
+            ));
+            roster.swap(0, 1);
+            assert!(matches!(
+                verify_and_aggregate(&roster, &contributions, &context),
+                Err(AggregateError::UnexpectedGroupKey)
+            ));
+            roster.swap(0, 1);
+            contributions[0].partial_signature[31] ^= 1;
+            assert!(matches!(
+                verify_and_aggregate(&roster, &contributions, &context),
+                Err(AggregateError::PartialSignature(0))
             ));
         }
     }

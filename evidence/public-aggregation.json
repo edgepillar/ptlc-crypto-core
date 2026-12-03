@@ -1,0 +1,44 @@
+{
+  "aggregate_sessions": 2,
+  "context_refusal_checks": 6,
+  "musig2_archive_sha256": "c2dec03322833266bffdd5c654c2016f171b5f9e970deb6f833bbd1c48e2253c",
+  "musig2_revision": "5a09b1197b1b5c621a5a9abc60fa95fa84a1da30",
+  "native_tests": {
+    "default": {
+      "passed_tests": [
+        "shared_refusal_cases_at_core_entry_points",
+        "shared_wire_completion_and_extraction",
+        "strict_context_and_witness_checks"
+      ],
+      "stdout_sha256": "caf0f4b2469fb83596b6633a65b1c3beb61d46813fdb54ee1a1e86973bd0eaca"
+    },
+    "musig2": {
+      "passed_tests": [
+        "legacy::frozen_aggregate_records_match_their_completions",
+        "legacy::frozen_ordered_contributions_aggregate_with_context_checks",
+        "legacy::shared_v1_vectors_round_trip_through_musig2",
+        "shared_refusal_cases_at_core_entry_points",
+        "shared_wire_completion_and_extraction",
+        "strict_context_and_witness_checks"
+      ],
+      "stdout_sha256": "02736df0c3274d15b941a1b137a6f791d674534a899b185ffaf84bc445f424fb"
+    }
+  },
+  "participant_contributions": 4,
+  "registry_packages": 44,
+  "result": "PASS",
+  "rustc": "1.100.0",
+  "schema": "ptlc-crypto-core-public-aggregation-evidence-v1",
+  "source_files": {
+    "Cargo.toml": "e631155c305ca420914c0d86acf4873cd25ceba269148f650c4fdc45dfb2ca06",
+    "src/lib.rs": "17638fe713e84614395831188cc7d1f926b0ec944be1517066ec0108b4f548f3",
+    "src/musig2_compat.rs": "69a97b58d736e2d117160c6bae06d3e71eaaabdae82f259a8f348356f252f231",
+    "tests/musig2_contributions_v1.json": "057d2faadd40fbec9afcf6f31430d6acbf373b9cb7cb5605df6134982547d611",
+    "tests/musig2_public_v1.json": "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3",
+    "tests/v1.json": "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571",
+    "tests/v1.rs": "fcf9525fb2232ecef122acd8b13374680c8d4947db6dfe0f4257125ac8e92a36"
+  },
+  "staged_lock_sha256": "ab9e2dcf87603655d4396d64dda3e1eab64e10c2051893f18e019c014eebdc5e",
+  "staged_manifest_sha256": "44a172911d55959dd464448dba78075be4a70feab2c3a8c44889030b69a507d3",
+  "target": "aarch64-apple-darwin"
+}

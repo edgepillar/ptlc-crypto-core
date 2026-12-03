@@ -1,7 +1,10 @@
 //! Verified conversion between the pinned MuSig2 encoding and the v1 wire.
 
+extern crate alloc;
+
+use alloc::vec::Vec;
 use musig2::{
-    AdaptorSignature, BinaryEncoding, adaptor,
+    AdaptorSignature, AggNonce, BinaryEncoding, KeyAggContext, PartialSignature, PubNonce, adaptor,
     secp::{Point, Scalar},
 };
 
@@ -55,4 +58,115 @@ pub fn export_legacy(verified: &VerifiedPreSignature<'_>) -> Result<[u8; PRESIGN
     adaptor::verify_single(public, &signature, verified.message, encryption)
         .map_err(|_| Error::PreSignature)?;
     Ok(signature.to_bytes())
+}
+
+/// The explicit group-key construction used by the public signing context.
+#[derive(Clone, Copy)]
+pub enum KeyTweak {
+    Untweaked,
+    TaprootScriptRoot([u8; 32]),
+}
+
+/// Public data supplied by one signer at its position in the agreed roster.
+pub struct PublicContribution {
+    pub nonce: [u8; 66],
+    pub partial_signature: [u8; 32],
+}
+
+/// Expected public inputs from the caller's authenticated session.
+pub struct AggregateContext<'a> {
+    pub expected_key: &'a VerificationKey,
+    pub adaptor_point: &'a AdaptorPoint,
+    pub message: &'a [u8; 32],
+    pub tweak: KeyTweak,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AggregateError {
+    ContributionCount,
+    ParticipantKey(usize),
+    PublicNonce(usize),
+    PartialSignature(usize),
+    GroupKey,
+    UnexpectedGroupKey,
+    FinalSignature,
+    Conversion(Error),
+}
+
+struct Contributor {
+    key: Point,
+    nonce: PubNonce,
+    partial: PartialSignature,
+}
+
+/// Verify every public contribution and return the canonical v1 pre-signature.
+///
+/// The keys and contributions must follow the agreed signer order. The group
+/// key is checked against the independently supplied expected key before the
+/// partial signatures are used.
+pub fn verify_and_aggregate(
+    ordered_keys: &[[u8; 33]],
+    contributions: &[PublicContribution],
+    context: &AggregateContext<'_>,
+) -> Result<PreSignature, AggregateError> {
+    if ordered_keys.is_empty() || ordered_keys.len() != contributions.len() {
+        return Err(AggregateError::ContributionCount);
+    }
+    let participants = ordered_keys
+        .iter()
+        .zip(contributions)
+        .enumerate()
+        .map(|(index, (key, member))| {
+            Ok(Contributor {
+                key: Point::from_slice(key).map_err(|_| AggregateError::ParticipantKey(index))?,
+                nonce: PubNonce::from_bytes(&member.nonce)
+                    .map_err(|_| AggregateError::PublicNonce(index))?,
+                partial: PartialSignature::from_slice(&member.partial_signature)
+                    .map_err(|_| AggregateError::PartialSignature(index))?,
+            })
+        })
+        .collect::<Result<Vec<_>, AggregateError>>()?;
+    let keys = KeyAggContext::new(participants.iter().map(|member| member.key))
+        .map_err(|_| AggregateError::GroupKey)?;
+    let keys = match context.tweak {
+        KeyTweak::Untweaked => keys,
+        KeyTweak::TaprootScriptRoot(root) => keys
+            .with_taproot_tweak(&root)
+            .map_err(|_| AggregateError::GroupKey)?,
+    };
+    let (expected, encryption) = points(context.expected_key, context.adaptor_point)
+        .map_err(AggregateError::Conversion)?;
+    let group_key: Point = keys.aggregated_pubkey();
+    if group_key.serialize_xonly() != expected.serialize_xonly() {
+        return Err(AggregateError::UnexpectedGroupKey);
+    }
+
+    let nonce = AggNonce::sum(participants.iter().map(|member| &member.nonce));
+    for (index, member) in participants.iter().enumerate() {
+        adaptor::verify_partial(
+            &keys,
+            member.partial,
+            &nonce,
+            encryption,
+            member.key,
+            &member.nonce,
+            context.message,
+        )
+        .map_err(|_| AggregateError::PartialSignature(index))?;
+    }
+    let aggregate = adaptor::aggregate_partial_signatures(
+        &keys,
+        &nonce,
+        encryption,
+        participants.iter().map(|member| member.partial),
+        context.message,
+    )
+    .map_err(|_| AggregateError::FinalSignature)?;
+    import_legacy(
+        &aggregate.to_bytes(),
+        context.expected_key,
+        context.adaptor_point,
+        context.message,
+    )
+    .map_err(AggregateError::Conversion)
 }
