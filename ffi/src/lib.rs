@@ -1,6 +1,9 @@
-//! A public-data C ABI for the PTLC v1 verifier.
+//! Public-data C bindings for PTLC v1 verification and MuSig2 import.
 
-use ptlc_crypto_core::{AdaptorPoint, PRESIGNATURE_BYTES, PreSignature, VerificationKey};
+use ptlc_crypto_core::{
+    AdaptorPoint, Error, PRESIGNATURE_BYTES, PreSignature, VerificationKey,
+    musig2_compat::import_legacy,
+};
 
 const VALID: u32 = 0;
 const INVALID_ENCODING: u32 = 1;
@@ -14,13 +17,32 @@ pub struct VerifyInput {
     pub message: [u8; 32],
 }
 
+impl VerifyInput {
+    fn context(&self) -> Result<(VerificationKey, AdaptorPoint), Error> {
+        Ok((
+            VerificationKey::from_bytes(self.public_key)?,
+            AdaptorPoint::from_bytes(self.adaptor_point)?,
+        ))
+    }
+}
+
+#[repr(C)]
+pub struct ImportResult {
+    pub status: u8,
+    pub pre_signature: [u8; PRESIGNATURE_BYTES],
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<VerifyInput>() == 162);
+    assert!(core::mem::size_of::<ImportResult>() == 66);
+};
+
 // SAFETY: This unique symbol and its C layout are specified in the public header.
 #[unsafe(no_mangle)]
 pub extern "C" fn ptlc_crypto_core_v1_verify(input: VerifyInput) -> u32 {
-    let (Ok(pre), Ok(key), Ok(point)) = (
+    let (Ok(pre), Ok((key, point))) = (
         PreSignature::from_bytes(&input.pre_signature),
-        VerificationKey::from_bytes(input.public_key),
-        AdaptorPoint::from_bytes(input.adaptor_point),
+        input.context(),
     ) else {
         return INVALID_ENCODING;
     };
@@ -28,4 +50,18 @@ pub extern "C" fn ptlc_crypto_core_v1_verify(input: VerifyInput) -> u32 {
         Ok(_) => VALID,
         Err(_) => INVALID_PRESIGNATURE,
     }
+}
+
+// SAFETY: This unique symbol and its C layout are specified in the public header.
+#[unsafe(no_mangle)]
+pub extern "C" fn ptlc_crypto_core_v1_musig2_import(input: VerifyInput) -> ImportResult {
+    let imported = input.context().and_then(|(key, point)| {
+        import_legacy(&input.pre_signature, &key, &point, &input.message)
+    });
+    let (status, pre_signature) = match imported {
+        Ok(pre) => (VALID, pre.to_bytes()),
+        Err(Error::Length | Error::Point | Error::Scalar) => (INVALID_ENCODING, [0; PRESIGNATURE_BYTES]),
+        Err(_) => (INVALID_PRESIGNATURE, [0; PRESIGNATURE_BYTES]),
+    };
+    ImportResult { status: status as u8, pre_signature }
 }

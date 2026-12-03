@@ -38,13 +38,39 @@ default feature set and the matching Rust target standard library. The
 [Wasm verification record](evidence/wasm.json) identifies the compiled
 library archive and its WebAssembly object members.
 
-The [C header](ffi/include/ptlc_crypto_core.h) exposes public pre-signature
-verification through a fixed-size request passed by value. The export is in
-a separate crate. Its symbol declaration uses Rust's `unsafe(no_mangle)`
-attribute and the wrapper contains no unsafe blocks or pointer dereferences.
-The [C ABI smoke record](evidence/c-abi.json) covers a valid pre-signature,
-a wrong message, and an invalid encoding on macOS ARM64. The smoke run linked
-the wrapper to the core library from the verified native build.
+The [C header](ffi/include/ptlc_crypto_core.h) exposes v1 verification and
+legacy MuSig2 import through the same 162-byte request passed by value.
+Verification returns the existing `PTLC_V1` status. Import returns a 66-byte
+result with the status followed by the canonical v1 pre-signature on success
+or 65 zero bytes on refusal. The Rust bindings declare the ABI symbols with
+`unsafe(no_mangle)` and pass no pointers across the boundary.
+
+```sh
+cargo build --offline --release --manifest-path ffi/Cargo.toml
+python3 -B ffi/tests/abi_vectors.py tests/v1.json tests/musig2_public_v1.json ffi/target/abi-cases.bin
+```
+
+The C, Go `cgo`, and Dart FFI conformance drivers under `ffi/tests` read the
+same 18-case corpus. Each record carries the operation, expected status,
+162-byte request, and 65-byte expected import output. Operation `1` selects
+verification and operation `2` selects import. The corpus checks the full
+returned wire against an independent calculation using only public points.
+
+Run the three callers against a local macOS build from the repository root.
+
+```sh
+ffi_lib_dir="$PWD/ffi/target/release"
+cc -I ffi/include ffi/tests/conformance.c -L "$ffi_lib_dir" \
+  -lptlc_crypto_core_ffi -Wl,-rpath,"$ffi_lib_dir" -o ffi/target/abi-c
+ffi/target/abi-c ffi/target/abi-cases.bin
+CGO_LDFLAGS="'-L$ffi_lib_dir' -lptlc_crypto_core_ffi '-Wl,-rpath,$ffi_lib_dir'" \
+  GO111MODULE=off GOPROXY=off GOTOOLCHAIN=local go run ffi/tests/conformance.go ffi/target/abi-cases.bin
+dart ffi/tests/conformance.dart "$ffi_lib_dir/libptlc_crypto_core_ffi.dylib" ffi/target/abi-cases.bin
+```
+
+The [C ABI conformance record](evidence/c-abi-conformance.json) identifies the
+tested library and corpus. The [original C ABI smoke record](evidence/c-abi.json)
+covers the initial three verifier cases.
 
 ### Native verification worker
 
