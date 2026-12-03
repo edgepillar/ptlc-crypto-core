@@ -1,0 +1,156 @@
+{
+  "application_core": "NO_GO",
+  "fixture_scope": "frozen public Bitcoin and NoM rounds, independently computed SHA-256, synthetic producer callbacks",
+  "musig2_archive_sha256": "c2dec03322833266bffdd5c654c2016f171b5f9e970deb6f833bbd1c48e2253c",
+  "musig2_revision": "5a09b1197b1b5c621a5a9abc60fa95fa84a1da30",
+  "native_tests": {
+    "default": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "passed_tests": [
+        "shared_refusal_cases_at_core_entry_points",
+        "shared_wire_completion_and_extraction",
+        "strict_context_and_witness_checks"
+      ],
+      "stderr_sha256": "3291c1f77c4408f656ff04e02e4808eb52c00d319b4cbc3bec85a05e675443f8",
+      "stdout_sha256": "67b2f6b06cee5a08a197ec02772078c084034131d6e1594d1833bac7e682aa4a"
+    },
+    "musig2": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "passed_tests": [
+        "legacy::frozen_aggregate_records_match_their_completions",
+        "legacy::frozen_ordered_contributions_aggregate_with_context_checks",
+        "legacy::round_openings_and_aggregates_match_independent_vectors",
+        "legacy::round_rejects_changed_context_and_openings",
+        "legacy::shared_v1_vectors_round_trip_through_musig2",
+        "shared_refusal_cases_at_core_entry_points",
+        "shared_wire_completion_and_extraction",
+        "strict_context_and_witness_checks"
+      ],
+      "stderr_sha256": "4e5b3f694cfdba91b235fb1c39006d53e3c956b6bb94957b2bd8ffa417c2b545",
+      "stdout_sha256": "107652d9829bbda3e6d43f3692b65eedc61a99f3daea1a641adfea800bed733d"
+    },
+    "nonce-journal": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "passed_tests": [
+        "concurrent_producers_have_one_winner",
+        "crash_after_sync_blocks_production_after_reopen",
+        "incomplete_record_still_blocks_production",
+        "legacy::frozen_aggregate_records_match_their_completions",
+        "legacy::frozen_ordered_contributions_aggregate_with_context_checks",
+        "legacy::round_journal_checks_the_local_nonce_and_records_the_round_digest",
+        "legacy::round_openings_and_aggregates_match_independent_vectors",
+        "legacy::round_rejects_changed_context_and_openings",
+        "legacy::shared_v1_vectors_round_trip_through_musig2",
+        "refuses_invalid_nonce_before_creating_a_record",
+        "seals_one_nonce_across_contexts_and_reopen",
+        "shared_refusal_cases_at_core_entry_points",
+        "shared_wire_completion_and_extraction",
+        "strict_context_and_witness_checks"
+      ],
+      "stderr_sha256": "929d5500ba7c325159981ab929a1f7cf4694aafeff0b76d7a9e3cf8f2409b767",
+      "stdout_sha256": "76bd862e65cb79c5c50d5b6528e511e793cdd5c05909dfdbddb43518d65720b3"
+    }
+  },
+  "network_authentication": "NOT_RUN",
+  "private_signing": "NOT_RUN",
+  "process_crash_control": "SIGKILL after successful file and directory sync",
+  "registry_packages": 44,
+  "result": "PASS",
+  "round_vectors": 2,
+  "rustc": "1.100.0",
+  "schema": "ptlc-crypto-core-musig2-round-binding-evidence-v1",
+  "snapshot_rollback": "NOT_ESTABLISHED",
+  "source_files": {
+    "Cargo.toml": "28f73678d6ed12d47f741fa30d78d304605652b3afe1e6538042ff5a96f1e1ba",
+    "src/lib.rs": "9e69be58e362e4a9a7e02e8ddf895263f690e1fab18ccb96a4f9deb76bbc7669",
+    "src/musig2_compat.rs": "dfa30c63ba8efaf0dc2e998366c56a8b6bc731014149a2a4572bf780ab54ca1a",
+    "src/musig2_compat/round.rs": "1d0ce708d8380752f7ada4b323a2e47332d65cbffbf6461736b7205c0e59f04c",
+    "src/nonce_journal.rs": "7a0f167dcf7c473fcc00f16e4c7b8541223958a3e7b8cc3dc2d8d616791320b2",
+    "tests/musig2_contributions_v1.json": "057d2faadd40fbec9afcf6f31430d6acbf373b9cb7cb5605df6134982547d611",
+    "tests/musig2_public_v1.json": "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3",
+    "tests/musig2_round_bindings_v1.json": "50458dd05a2c81d6bb44ed8bd30da9e0fccaa1728146531a520802280365e099",
+    "tests/nonce_journal.rs": "15c2771e23dcbd829e5a742b141b7dc427026ae933e6a18daa2192f0dc70b9e1",
+    "tests/v1.json": "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571",
+    "tests/v1.rs": "48c05639120d0dba034d750e0160c6eba29f91a602a69868923ee23a7b38bfa1"
+  },
+  "staged_lock_sha256": "ab9e2dcf87603655d4396d64dda3e1eab64e10c2051893f18e019c014eebdc5e",
+  "staged_manifest_sha256": "5a0a57dda0373cf92aa3609500369ee639d1ce22e0c47383b7edd9c8f3b2301e",
+  "target": "aarch64-apple-darwin",
+  "wasm_wrapper": {
+    "artifacts": {
+      "module": {
+        "bytes": 8449,
+        "sha256": "69f3c23277b5a2762952b5bc0912b53254c71d433268bae39192cf6c86a4aa1d"
+      },
+      "wasm": {
+        "bytes": 881093,
+        "sha256": "7aa9fead412f90472bf741b179c2c8170a5819e27754ee72d09f97bfaf7f38cf"
+      }
+    },
+    "binding": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "build": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 4617,
+        "sha256": "5dcb12776eaa58f4a43d8109a4e38318a56a0d59870feda7e45bc30ab40ebb81"
+      },
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "host_controls": "Existing JavaScript wrapper entry points",
+    "node": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 82,
+        "sha256": "1799516fce8245a3b3e9fc40124b41084a244b8c0b5e38ff7567ce547edbe957"
+      }
+    },
+    "node_test_counts": {
+      "core_v1_rows": 6,
+      "musig2_aggregate_pairs": 2,
+      "refusal_checks": 20,
+      "status": "PASS"
+    },
+    "node_version": "26.5.0",
+    "resolved_lock_sha256": "49caf4198b2a4ed57f8e8abcdf38942b36db0289a0a252d156959a75116d38b4",
+    "result": "PASS",
+    "sdk_std_sha256": "19b7954d650fc0d22767eceb76b8e03d07ce0d6a9f4234f33c32a17ee8d6d7b9",
+    "source_files": {
+      "Cargo.toml": "28f73678d6ed12d47f741fa30d78d304605652b3afe1e6538042ff5a96f1e1ba",
+      "src/lib.rs": "9e69be58e362e4a9a7e02e8ddf895263f690e1fab18ccb96a4f9deb76bbc7669",
+      "src/musig2_compat.rs": "dfa30c63ba8efaf0dc2e998366c56a8b6bc731014149a2a4572bf780ab54ca1a",
+      "src/musig2_compat/round.rs": "1d0ce708d8380752f7ada4b323a2e47332d65cbffbf6461736b7205c0e59f04c",
+      "tests/musig2_public_v1.json": "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3",
+      "tests/v1.json": "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571",
+      "wasm/Cargo.toml": "006d1e4fafd043681f115e8ad5e34b674fd5f922e3bc9389f5a41f8a3c1286f3",
+      "wasm/src/lib.rs": "bc2a8c99f393ddc5790d4c3dffce2841d3b3844f3d22c71b3bd2b826ea6f664f",
+      "wasm/tests/cases.mjs": "a3e640b0396fcb9fcd67c48c0932859996c8dcc95f8e6be701c87d6529ff4d2e",
+      "wasm/tests/smoke.mjs": "ad5dd2848dcf0638c9e9f3589bcf66b1f04c1193e53a36d3553c3be1fc6c8437"
+    },
+    "target": "wasm32-unknown-unknown",
+    "wasm_bindgen_archive_sha256": "b90ddb9357f584b1af897d58ad77e4cce2b48fc17e2a967bc249a87f72809444",
+    "wasm_bindgen_version": "0.2.130"
+  }
+}

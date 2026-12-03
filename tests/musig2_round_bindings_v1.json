@@ -1,0 +1,28 @@
+{
+  "schema": "ptlc-crypto-core-musig2-round-binding-v1",
+  "source_sha256": {
+    "nonce_rounds.json": "26cf3dc8218f747c2472ff7078991cd8ea7c3c101dc0a0085f2d635bc7d23a8c",
+    "musig2_contributions_v1.json": "057d2faadd40fbec9afcf6f31430d6acbf373b9cb7cb5605df6134982547d611",
+    "musig2_public_v1.json": "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3"
+  },
+  "vectors": [
+    {
+      "name": "bitcoin",
+      "round_id": "3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d",
+      "nonce_commitments": [
+        "631a9b68914f5b2e592431c815615fdfa39f7b1afd97957f86ff69d0350e3e23",
+        "6872f6c5668c12f13c3b7ad01227cfed3c7fc0c10cb0b9aa1a2d226d5c2ca558"
+      ],
+      "revealed_round_digest": "29a8bab1338201d6f40ec09ca028e98b530a71e1d3bfb7e5b4c91bb76d00d550"
+    },
+    {
+      "name": "zenon",
+      "round_id": "3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e",
+      "nonce_commitments": [
+        "572fb41d487c2676cfc0066894e6473d050a1dc996f2be383f4e54f2f9070514",
+        "9b6e3167039b416a7336f409e0c73f2f9e7754a178acb7cdd36ad42c2e03cf88"
+      ],
+      "revealed_round_digest": "7c07a1919c52487e3b7c4f56711ea4d2f5fb5a58f4fa2acf7b482d4fb4d4759e"
+    }
+  ]
+}

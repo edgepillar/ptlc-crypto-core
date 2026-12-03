@@ -139,7 +139,7 @@ mod legacy {
     use super::{bytes, parameters, vectors};
     use ptlc_crypto_core::musig2_compat::{
         AggregateContext, AggregateError, KeyTweak, PublicContribution, export_legacy,
-        import_legacy, verify_and_aggregate,
+        import_legacy, round::{PreparedRound, RoundError}, verify_and_aggregate,
     };
     use ptlc_crypto_core::{AdaptorPoint, CompletionSecret, Error, VerificationKey};
     use serde_json::Value;
@@ -202,12 +202,16 @@ mod legacy {
         }
     }
 
-    #[test]
-    fn frozen_ordered_contributions_aggregate_with_context_checks() {
+    fn contribution_records() -> Value {
         let raw = include_bytes!("musig2_contributions_v1.json");
         let digest = "057d2faadd40fbec9afcf6f31430d6acbf373b9cb7cb5605df6134982547d611";
         assert_eq!(format!("{:x}", Sha256::digest(raw)), digest);
-        let suite: Value = serde_json::from_slice(raw).unwrap();
+        serde_json::from_slice(raw).unwrap()
+    }
+
+    #[test]
+    fn frozen_ordered_contributions_aggregate_with_context_checks() {
+        let suite = contribution_records();
         let aggregate = aggregate_records();
         let sessions = suite["vectors"].as_array().unwrap();
         assert_eq!(sessions.len(), 2);
@@ -257,5 +261,157 @@ mod legacy {
                 Err(AggregateError::PartialSignature(0))
             ));
         }
+    }
+
+    struct RoundFixture {
+        id: [u8; 32],
+        ordered_keys: [[u8; 33]; 2],
+        nonces: [[u8; 66]; 2],
+        commitments: [[u8; 32]; 2],
+        digest: [u8; 32],
+        partials: [[u8; 32]; 2],
+        key: VerificationKey,
+        adaptor_bytes: [u8; 33],
+        adaptor: AdaptorPoint,
+        message: [u8; 32],
+        tweak: KeyTweak,
+        legacy_wire: [u8; 65],
+    }
+
+    impl RoundFixture {
+        fn load(index: usize) -> Self {
+            let raw = include_bytes!("musig2_round_bindings_v1.json");
+            let digest = "50458dd05a2c81d6bb44ed8bd30da9e0fccaa1728146531a520802280365e099";
+            assert_eq!(format!("{:x}", Sha256::digest(raw)), digest);
+            let rounds: Value = serde_json::from_slice(raw).unwrap();
+            let contributions = contribution_records();
+            let aggregates = aggregate_records();
+            let round = &rounds["vectors"][index];
+            let session = &contributions["vectors"][index];
+            let aggregate = &aggregates["vectors"][index];
+            assert_eq!(round["name"], session["name"]);
+            assert_eq!(round["name"], aggregate["name"]);
+            let adaptor_bytes = bytes(&aggregate["adaptor_point"]);
+            Self {
+                id: bytes(&round["round_id"]),
+                ordered_keys: std::array::from_fn(|i| bytes(&session["ordered_keys"][i])),
+                nonces: std::array::from_fn(|i| bytes(&session["public_nonces"][i])),
+                commitments: std::array::from_fn(|i| bytes(&round["nonce_commitments"][i])),
+                digest: bytes(&round["revealed_round_digest"]),
+                partials: std::array::from_fn(|i| bytes(&session["partial_signatures"][i])),
+                key: VerificationKey::from_bytes(bytes(&aggregate["public_key"])).unwrap(),
+                adaptor_bytes,
+                adaptor: AdaptorPoint::from_bytes(adaptor_bytes).unwrap(),
+                message: bytes(&aggregate["message"]),
+                tweak: match &session["taproot_merkle_root"] {
+                    Value::Null => KeyTweak::Untweaked,
+                    root => KeyTweak::TaprootScriptRoot(bytes(root)),
+                },
+                legacy_wire: bytes(&aggregate["legacy_wire"]),
+            }
+        }
+
+        fn context(&self) -> AggregateContext<'_> {
+            AggregateContext {
+                expected_key: &self.key,
+                adaptor_point: &self.adaptor,
+                message: &self.message,
+                tweak: self.tweak,
+            }
+        }
+
+        fn prepare(&self) -> PreparedRound<'_> {
+            PreparedRound::new(&self.id, &self.ordered_keys, self.context()).unwrap()
+        }
+    }
+
+    #[test]
+    fn round_openings_and_aggregates_match_independent_vectors() {
+        for i in 0..2 {
+            let fixture = RoundFixture::load(i);
+            let prepared = fixture.prepare();
+            for (index, nonce) in fixture.nonces.iter().enumerate() {
+                assert_eq!(prepared.nonce_commitment(index, nonce).unwrap(), fixture.commitments[index]);
+            }
+            let mut commitments = fixture.commitments;
+            let committed = prepared.freeze(&commitments).unwrap();
+            commitments.swap(0, 1);
+            let revealed = committed.reveal(&fixture.nonces).unwrap();
+            assert_eq!(revealed.digest(), &fixture.digest);
+            let pre = revealed.aggregate(&fixture.partials).unwrap();
+            let verified = pre.verify(&fixture.key, &fixture.adaptor, &fixture.message).unwrap();
+            assert_eq!(export_legacy(&verified).unwrap(), fixture.legacy_wire);
+            let mut invalid = fixture.partials;
+            invalid[0][31] ^= 1;
+            assert!(matches!(
+                revealed.aggregate(&invalid),
+                Err(RoundError::Aggregate(AggregateError::PartialSignature(0)))
+            ));
+        }
+    }
+
+    #[test]
+    fn round_rejects_changed_context_and_openings() {
+        let f = RoundFixture::load(0);
+        let mut changed_id = f.id;
+        changed_id[0] ^= 1;
+        let mut changed_message = f.message;
+        changed_message[0] ^= 1;
+        let mut changed_adaptor = f.adaptor_bytes;
+        changed_adaptor[0] ^= 1;
+        let changed_adaptor = AdaptorPoint::from_bytes(changed_adaptor).unwrap();
+        let contexts = [
+            (&changed_id, f.context()),
+            (&f.id, AggregateContext { message: &changed_message, ..f.context() }),
+            (&f.id, AggregateContext { adaptor_point: &changed_adaptor, ..f.context() }),
+        ];
+        for (id, context) in contexts {
+            let round = PreparedRound::new(id, &f.ordered_keys, context).unwrap();
+            assert!(matches!(round.freeze(&f.commitments).unwrap().reveal(&f.nonces),
+                Err(RoundError::CommitmentMismatch(0))));
+        }
+        let no_tweak = AggregateContext { tweak: KeyTweak::Untweaked, ..f.context() };
+        assert!(matches!(PreparedRound::new(&f.id, &f.ordered_keys, no_tweak),
+            Err(RoundError::Aggregate(AggregateError::UnexpectedGroupKey))));
+        let reversed = [f.ordered_keys[1], f.ordered_keys[0]];
+        assert!(matches!(PreparedRound::new(&f.id, &reversed, f.context()),
+            Err(RoundError::Aggregate(AggregateError::UnexpectedGroupKey))));
+        assert!(matches!(PreparedRound::new(&f.id, &[f.ordered_keys[0]; 2], f.context()),
+            Err(RoundError::DuplicateSigner)));
+        assert!(matches!(f.prepare().freeze(&[f.commitments[0]; 2]), Err(RoundError::DuplicateCommitment)));
+        assert!(matches!(f.prepare().nonce_commitment(2, &f.nonces[0]), Err(RoundError::SignerIndex)));
+        assert!(matches!(f.prepare().nonce_commitment(0, &[0; 66]), Err(RoundError::PublicNonce(0))));
+        assert!(matches!(f.prepare().freeze(&f.commitments[..1]), Err(RoundError::SignerCount)));
+        assert!(matches!(f.prepare().freeze(&f.commitments).unwrap().reveal(&f.nonces[..1]),
+            Err(RoundError::SignerCount)));
+        let swapped = [f.nonces[1], f.nonces[0]];
+        assert!(matches!(f.prepare().freeze(&f.commitments).unwrap().reveal(&swapped),
+            Err(RoundError::CommitmentMismatch(0))));
+        let prepared = f.prepare();
+        let reflected = [f.commitments[0], prepared.nonce_commitment(1, &f.nonces[0]).unwrap()];
+        assert!(matches!(prepared.freeze(&reflected).unwrap().reveal(&[f.nonces[0]; 2]),
+            Err(RoundError::DuplicateNonce)));
+    }
+
+    #[cfg(all(feature = "nonce-journal", unix))]
+    #[test]
+    fn round_journal_checks_the_local_nonce_and_records_the_round_digest() {
+        use ptlc_crypto_core::nonce_journal::{NonceJournal, NonceUseError};
+        use std::{env, fs, os::unix::fs::DirBuilderExt, process};
+
+        let f = RoundFixture::load(1);
+        let round = f.prepare().freeze(&f.commitments).unwrap().reveal(&f.nonces).unwrap();
+        let dir = env::temp_dir().join(format!("ptlc-bound-round-{}", process::id()));
+        fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        let journal = NonceJournal::open(&dir).unwrap();
+        assert!(matches!(journal.consume_round_before(&round, 0, &f.nonces[1], || panic!("wrong signer")),
+            Err(NonceUseError::UnexpectedLocalNonce)));
+        assert_eq!(dir.read_dir().unwrap().count(), 0);
+        journal.consume_round_before(&round, 0, &f.nonces[0], || ()).unwrap();
+        let record = dir.read_dir().unwrap().next().unwrap().unwrap();
+        let record = fs::read(record.path()).unwrap();
+        assert_eq!(record, [b"PTLC-NONCE-USE-v1\0".as_slice(), &f.digest].concat());
+        assert!(matches!(journal.consume_round_before(&round, 0, &f.nonces[0], || panic!("retried signer")),
+            Err(NonceUseError::AlreadyUsed)));
     }
 }

@@ -13,6 +13,8 @@ use crate::{
     VerifiedPreSignature,
 };
 
+pub mod round;
+
 fn points(key: &VerificationKey, adaptor: &AdaptorPoint) -> Result<(Point, Point), Error> {
     let public = Point::lift_x(key.0.to_xonly_bytes()).map_err(|_| Error::Point)?;
     let encryption = Point::from_slice(&adaptor.0.to_bytes()).map_err(|_| Error::Point)?;
@@ -99,6 +101,31 @@ struct Contributor {
     partial: PartialSignature,
 }
 
+pub(crate) fn decode_public_nonce(bytes: &[u8; 66]) -> Option<PubNonce> {
+    let nonce = PubNonce::from_bytes(bytes).ok()?;
+    (&nonce.to_bytes() == bytes).then_some(nonce)
+}
+
+fn checked_group(
+    ordered_keys: impl Iterator<Item = Point>,
+    context: &AggregateContext<'_>,
+) -> Result<(KeyAggContext, Point), AggregateError> {
+    let keys = KeyAggContext::new(ordered_keys).map_err(|_| AggregateError::GroupKey)?;
+    let keys = match context.tweak {
+        KeyTweak::Untweaked => keys,
+        KeyTweak::TaprootScriptRoot(root) => keys
+            .with_taproot_tweak(&root)
+            .map_err(|_| AggregateError::GroupKey)?,
+    };
+    let (expected, encryption) = points(context.expected_key, context.adaptor_point)
+        .map_err(AggregateError::Conversion)?;
+    let group_key: Point = keys.aggregated_pubkey();
+    if group_key.serialize_xonly() != expected.serialize_xonly() {
+        return Err(AggregateError::UnexpectedGroupKey);
+    }
+    Ok((keys, encryption))
+}
+
 /// Verify every public contribution and return the canonical v1 pre-signature.
 ///
 /// The keys and contributions must follow the agreed signer order. The group
@@ -119,27 +146,14 @@ pub fn verify_and_aggregate(
         .map(|(index, (key, member))| {
             Ok(Contributor {
                 key: Point::from_slice(key).map_err(|_| AggregateError::ParticipantKey(index))?,
-                nonce: PubNonce::from_bytes(&member.nonce)
-                    .map_err(|_| AggregateError::PublicNonce(index))?,
+                nonce: decode_public_nonce(&member.nonce)
+                    .ok_or(AggregateError::PublicNonce(index))?,
                 partial: PartialSignature::from_slice(&member.partial_signature)
                     .map_err(|_| AggregateError::PartialSignature(index))?,
             })
         })
         .collect::<Result<Vec<_>, AggregateError>>()?;
-    let keys = KeyAggContext::new(participants.iter().map(|member| member.key))
-        .map_err(|_| AggregateError::GroupKey)?;
-    let keys = match context.tweak {
-        KeyTweak::Untweaked => keys,
-        KeyTweak::TaprootScriptRoot(root) => keys
-            .with_taproot_tweak(&root)
-            .map_err(|_| AggregateError::GroupKey)?,
-    };
-    let (expected, encryption) = points(context.expected_key, context.adaptor_point)
-        .map_err(AggregateError::Conversion)?;
-    let group_key: Point = keys.aggregated_pubkey();
-    if group_key.serialize_xonly() != expected.serialize_xonly() {
-        return Err(AggregateError::UnexpectedGroupKey);
-    }
+    let (keys, encryption) = checked_group(participants.iter().map(|member| member.key), context)?;
 
     let nonce = AggNonce::sum(participants.iter().map(|member| &member.nonce));
     for (index, member) in participants.iter().enumerate() {

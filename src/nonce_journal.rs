@@ -2,7 +2,6 @@
 
 extern crate std;
 
-use musig2::{BinaryEncoding, PubNonce};
 use sha2::{Digest, Sha256};
 use std::{
     format,
@@ -12,12 +11,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use crate::musig2_compat::{decode_public_nonce, round::RevealedRound};
+
 const RECORD_VERSION: &[u8] = b"PTLC-NONCE-USE-v1\0";
 
 #[derive(Debug)]
 pub enum NonceUseError {
     InvalidDirectory,
     InvalidPublicNonce,
+    UnexpectedLocalNonce,
     AlreadyUsed,
     Storage(io::Error),
 }
@@ -72,11 +74,7 @@ impl NonceJournal {
         context_digest: &[u8; 32],
         produce: impl FnOnce() -> T,
     ) -> Result<T, NonceUseError> {
-        let nonce = PubNonce::from_bytes(public_nonce)
-            .map_err(|_| NonceUseError::InvalidPublicNonce)?;
-        if &nonce.to_bytes() != public_nonce {
-            return Err(NonceUseError::InvalidPublicNonce);
-        }
+        decode_public_nonce(public_nonce).ok_or(NonceUseError::InvalidPublicNonce)?;
         let mut identity = Sha256::new();
         identity.update(b"Zenon/PTLC/v1/musig2/nonce-use\0");
         identity.update(public_nonce);
@@ -100,5 +98,20 @@ impl NonceJournal {
         record.sync_all()?;
         self.directory.sync_all()?;
         Ok(produce())
+    }
+
+    /// Bind the one-use record to a checked round and the locally held nonce.
+    /// The local nonce must come from the producer's own custody state.
+    pub fn consume_round_before<T>(
+        &self,
+        round: &RevealedRound<'_>,
+        signer_index: usize,
+        local_nonce: &[u8; 66],
+        produce: impl FnOnce() -> T,
+    ) -> Result<T, NonceUseError> {
+        if round.public_nonce(signer_index) != Some(local_nonce) {
+            return Err(NonceUseError::UnexpectedLocalNonce);
+        }
+        self.consume_before(local_nonce, round.digest(), produce)
     }
 }

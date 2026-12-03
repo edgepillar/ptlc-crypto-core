@@ -77,6 +77,33 @@ aggregate pre-signatures and accepted the recorded completions. The tests also
 refused missing contributions, changed signer order and invalid partial
 signatures. [Native aggregation evidence](evidence/public-aggregation.json).
 
+### Public round binding
+
+`PreparedRound` takes an agreed round ID, ordered signer roster, expected
+group key, message digest, adaptor point, and explicit tweak. It recomputes
+the verification key. Callers freeze the commitments received through their
+authenticated channel before accepting reveals. Opening checks require the
+canonical nonce pair at its committed position. The resulting `RevealedRound`
+supplies those exact public nonces when it verifies and aggregates partials.
+
+The hashes below identify local prototype records. Every hash uses SHA-256.
+`D(name)` is the ASCII string `Zenon/PTLC/v1/musig2/` followed by the name and
+a NUL byte. Integers use four bytes in big-endian order.
+
+| Hash | Concatenated inputs |
+| --- | --- |
+| Context | `D("round-context")`, 32-byte round ID, x-only group key, full 33-byte adaptor point, message digest, tweak encoding, signer count, ordered compressed signer keys |
+| Commitment | `D("nonce-commitment")`, context hash, zero-based signer index, 66-byte public nonce |
+| Revealed round | `D("revealed-round")`, context hash, ordered commitments |
+
+Tweak encoding uses `00` for an untweaked key and `01` followed by the 32-byte
+script root for a Taproot script-root tweak. The caller binds its unique round
+ID to the intended operation and authenticates the sender of each commitment.
+The [round fixture](tests/musig2_round_bindings_v1.json) combines the frozen
+public Bitcoin and NoM rounds with independently computed SHA-256 values.
+The [verification record](evidence/musig2-round-binding.json) covers checked
+openings, aggregate parity, refusal cases, and the handoff to the nonce journal.
+
 ### Host nonce journal prototype
 
 The Unix-only `nonce-journal` feature adds a one-use record around a local
@@ -87,6 +114,10 @@ directory sync. Matching names, including empty or partial records, block
 production across sessions and restarts. The context digest is retained in the
 record for diagnosis. If production is interrupted, the output remains unknown
 and the nonce stays consumed. The journal stores public metadata only.
+
+`consume_round_before` checks the public nonce from the caller's local
+custody against that signer's verified reveal. It retains the revealed-round
+digest in the one-use entry before calling the producer.
 
 The caller provisions one persistent private directory on a local filesystem
 for all producers in the pool and binds the callback to the recorded public
