@@ -209,8 +209,15 @@ at most 16,384 entries in this prototype.
 The journal checks exact agreement, the pool ID, chain links, and unique
 nonce identities before admitting a producer. Both appends sync before it
 calls the producer. A failed append or observed path or length change
-quarantines that instance. On reopen, incomplete or divergent histories
-require external reconciliation. The prototype leaves both histories intact.
+quarantines that instance. Opening the journal requires matching histories.
+
+`reconcile_prefix` is an explicit recovery operation with both logs locked.
+It validates the pool, hash links, and unique nonce identities in both
+histories. If a valid shorter history is an exact prefix, it appends and syncs
+the missing entries, then rereads both logs. An already matching pair needs
+no write. Missing files, torn entries, and competing histories are refused.
+The recovery operation leaves the longer log intact and keeps every copied
+nonce marked as used. It returns no producer output.
 
 Retaining one current copy detects the other copy's restoration. A matched
 rollback of both copies to a valid older history defeats that detection.
@@ -219,6 +226,9 @@ The basic marker format and the anchored format use dedicated directories.
 The [native anchored-journal record](evidence/anchored-nonce-journal.json)
 covers one-sided restore, torn records, ownership exclusion, and process crash
 after both records sync.
+The [prefix recovery record](evidence/anchored-prefix-recovery.json) covers a
+process crash between the two syncs, explicit recovery in both directions,
+and preservation of rejected histories.
 
 ## Browser package
 

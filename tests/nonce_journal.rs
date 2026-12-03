@@ -5,14 +5,17 @@ use ptlc_crypto_core::nonce_journal::anchored::{AnchorError, AnchoredNonceJourna
 use serde_json::Value;
 use std::{
     env, fs,
-    io::{self, BufRead, BufReader, Read, Write},
-    os::unix::{fs::DirBuilderExt, process::ExitStatusExt},
+    io::Write,
+    os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
-    process::{self, Child, Command, Stdio},
-    sync::{Barrier, mpsc},
+    process,
+    sync::Barrier,
     thread,
-    time::Duration,
 };
+
+#[path = "support/process.rs"]
+mod process_fixture;
+use process_fixture::{kill_synced_child, wait_after_sync};
 
 const PUBLIC_NONCES: &str = include_str!("musig2_contributions_v1.json");
 const FIRST_MARKER: &str = "used-ac044dccc968927a8af7bf889e51c6ac94c8abd56bd9070e01d01c5f8782de09";
@@ -119,53 +122,6 @@ fn concurrent_producers_have_one_winner() {
     assert_record(&path);
 }
 
-struct TestChild(Child);
-
-impl Drop for TestChild {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
-fn wait_after_sync() {
-    let mut output = io::stdout().lock();
-    output.write_all(b"NONCE_RECORD_SYNCED\n").unwrap();
-    output.flush().unwrap();
-    drop(output);
-    io::stdin().read_exact(&mut [0]).unwrap();
-    panic!("unexpected producer continuation");
-}
-
-fn kill_synced_child(test_name: &str, variable: &str, path: &Path, check: impl FnOnce()) {
-    let mut child = TestChild(
-        Command::new(env::current_exe().unwrap())
-            .args(["--exact", test_name, "--nocapture"])
-            .env(variable, path)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap(),
-    );
-    let stdout = child.0.stdout.take().unwrap();
-    let (send, receive) = mpsc::sync_channel(1);
-    let reader = thread::spawn(move || {
-        let ready = BufReader::new(stdout.take(4096))
-            .lines()
-            .any(|line| line.is_ok_and(|line| line == "NONCE_RECORD_SYNCED"));
-        let _ = send.send(ready);
-    });
-    let ready = receive.recv_timeout(Duration::from_secs(10));
-    if ready == Ok(true) {
-        check();
-    }
-    child.0.kill().unwrap();
-    let exit = child.0.wait().unwrap();
-    reader.join().unwrap();
-    assert_eq!(ready, Ok(true));
-    assert_eq!(exit.signal(), Some(9));
-}
-
 #[test]
 fn crash_after_sync_blocks_production_after_reopen() {
     let nonce = public_nonce(0);
@@ -236,6 +192,63 @@ fn anchored_journal_refuses_either_stale_log() {
 }
 
 #[test]
+fn reconciliation_extends_either_valid_prefix_and_keeps_all_uses() {
+    let (_, primary, anchor) = anchored_directories("reconcile-both");
+    let local_log = primary.join("nonce-chain-v1");
+    let anchor_log = anchor.join("nonce-chain-v1");
+    let first = public_nonce(0);
+    let second = public_nonce(1);
+    let mut owner = AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap();
+    let initial = fs::read(&local_log).unwrap();
+    owner.consume_before(&first, &CONTEXT, || ()).unwrap();
+    let prefix = fs::read(&local_log).unwrap();
+    owner.consume_before(&second, &OTHER_CONTEXT, || ()).unwrap();
+    drop(owner);
+
+    let complete = fs::read(&anchor_log).unwrap();
+    for (stale, snapshot) in [(&anchor_log, &initial), (&local_log, &prefix)] {
+        restore_fixture(stale, snapshot);
+        assert!(matches!(AnchoredNonceJournal::open(&primary, &anchor, &POOL), Err(AnchorError::Diverged)));
+        AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL).unwrap();
+        AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL).unwrap();
+        assert_eq!(fs::read(&local_log).unwrap(), complete);
+        assert_eq!(fs::read(&anchor_log).unwrap(), complete);
+        let mut reopened = AnchoredNonceJournal::open(&primary, &anchor, &POOL).unwrap();
+        for nonce in [&first, &second] {
+            assert!(matches!(reopened.consume_before(nonce, &[0x53; 32], || panic!("replayed nonce")),
+                Err(AnchorError::Nonce(NonceUseError::AlreadyUsed))));
+        }
+    }
+}
+
+#[test]
+fn reconciliation_preserves_valid_forks_of_equal_or_unequal_length() {
+    let (_, primary, anchor) = anchored_directories("reconcile-fork");
+    let (_, other_primary, other_anchor) = anchored_directories("reconcile-other-fork");
+    let mut local = AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap();
+    let mut other = AnchoredNonceJournal::initialize(&other_primary, &other_anchor, &POOL).unwrap();
+    local.consume_before(&public_nonce(0), &CONTEXT, || ()).unwrap();
+    drop(local);
+    other.consume_before(&public_nonce(1), &OTHER_CONTEXT, || ()).unwrap();
+    let local_log = primary.join("nonce-chain-v1");
+    let anchor_log = anchor.join("nonce-chain-v1");
+    let original = fs::read(&local_log).unwrap();
+    let same_length = fs::read(other_anchor.join("nonce-chain-v1")).unwrap();
+    other.consume_before(&public_nonce(0), &OTHER_CONTEXT, || ()).unwrap();
+    let longer = fs::read(other_anchor.join("nonce-chain-v1")).unwrap();
+    drop(other);
+    assert_eq!(same_length.len(), original.len());
+    assert!(longer.len() > original.len());
+    for competing in [same_length, longer] {
+        restore_fixture(&anchor_log, &competing);
+        assert!(matches!(AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL),
+            Err(AnchorError::Diverged)));
+        assert_eq!(fs::read(&local_log).unwrap(), original);
+        assert_eq!(fs::read(&anchor_log).unwrap(), competing);
+    }
+}
+
+#[test]
 fn anchored_journal_refuses_torn_and_altered_records() {
     let (_, primary, anchor) = anchored_directories("torn");
     let mut owner = AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap();
@@ -249,12 +262,18 @@ fn anchored_journal_refuses_torn_and_altered_records() {
         restore_fixture(log, &bytes[..short]);
     }
     assert!(matches!(AnchoredNonceJournal::open(&primary, &anchor, &POOL), Err(AnchorError::InvalidLog)));
+    assert!(matches!(AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL),
+        Err(AnchorError::InvalidLog)));
+    assert_eq!(fs::read(&anchor_log).unwrap(), &bytes[..short]);
     let context_byte = bytes.len() - 64;
     bytes[context_byte] ^= 1;
     for log in [&local_log, &anchor_log] {
         restore_fixture(log, &bytes);
     }
     assert!(matches!(AnchoredNonceJournal::open(&primary, &anchor, &POOL), Err(AnchorError::InvalidLog)));
+    assert!(matches!(AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL),
+        Err(AnchorError::InvalidLog)));
+    assert_eq!(fs::read(&local_log).unwrap(), bytes);
 }
 
 #[test]
@@ -269,6 +288,8 @@ fn anchored_journal_refuses_unbound_provision_and_legacy_access() {
     assert!(matches!(legacy.consume_before(&public_nonce(0), &CONTEXT, || panic!("bypassed anchor")),
         Err(NonceUseError::AnchoredDirectory)));
     assert!(matches!(AnchoredNonceJournal::open(&primary, &anchor, &OTHER_CONTEXT),
+        Err(AnchorError::InvalidLog)));
+    assert!(matches!(AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &OTHER_CONTEXT),
         Err(AnchorError::InvalidLog)));
     assert!(matches!(AnchoredNonceJournal::initialize(&primary, &anchor, &POOL),
         Err(AnchorError::DirectoryNotEmpty)));
