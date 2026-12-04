@@ -140,6 +140,11 @@ fn selected_original_recovers_the_matching_fixed_recipient_witness() {
         let other_key = VerificationKey::from_bytes(fixed(&other["entry_key"])).unwrap();
         let pre = import_legacy(&hex(&leg["legacy_pre_signature"]), &key, &adaptor, local.message()).unwrap();
         let other_pre = import_legacy(&hex(&other["legacy_pre_signature"]), &other_key, &adaptor, remote.message()).unwrap();
+        local.verify_original_completion(&key, &adaptor, &pre, &verified).unwrap();
+        assert_eq!(local.verify_original_completion(&key, &adaptor, &pre, &other_verified),
+            Err(UnlockError::Entry));
+        assert!(matches!(local.verify_original_completion(&key, &adaptor, &other_pre, &verified),
+            Err(UnlockError::Core(_))));
         let witness = local.extract_from_original(&key, &adaptor, &pre, &verified).unwrap();
         let remote_pre = other_pre.verify(&other_key, &adaptor, remote.message()).unwrap();
         assert_eq!(remote_pre.complete(&witness).unwrap(), fixed::<64>(&other["completed_signature"]));

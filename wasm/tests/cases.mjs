@@ -1,5 +1,7 @@
 export const v1Digest = "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571";
 export const musig2Digest = "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3";
+export const nomSendDigest = "0474c6b5d2e98da3c6ce574d45315b2c87c8527c8a5a46be324d0cc566401496";
+export const nomOriginalDigest = "edcc3975e31a9bf51950de5ba969e41e5c1bb8dab34e2b7a6e4079640024c813";
 
 function require(condition, reason) {
   if (!condition) throw new Error(reason);
@@ -65,4 +67,68 @@ export function exercise({ verifyV1, importMuSig2, verifyCompletionV1 }, v1, leg
   }
 
   return { core_v1_rows: 6, musig2_aggregate_pairs: 2, refusal_checks: 20, completion_rows: 8, completion_refusals: 20 };
+}
+
+export function exerciseNomOriginal({ importMuSig2, verifyNoMUnlockOriginalV1 }, signed, originals) {
+  const messages = {
+    long: "2f500d624c7ab0471b3961465604126f4ace92b80bb9f9dec7fae8efaf849855",
+    short: "f2bfef7dd4e5bc86524ad880db9224f194bdf3be5fbc065eb6262da5b6f430cb",
+  };
+  require(signed.vectors.length === 2 && originals.cases.length === 24, "NoM fixture coverage");
+  let accepted = 0;
+  let refused = 0;
+  for (const leg of signed.vectors) {
+    const chain = new Uint8Array(8);
+    new DataView(chain.buffer).setBigUint64(0, BigInt(leg.block.chain_id));
+    const key = decode(leg.entry_key);
+    const adaptor = decode(leg.adaptor_point);
+    const wire = importMuSig2(decode(leg.legacy_pre_signature), key, adaptor, decode(messages[leg.leg]));
+    const entry = decode(leg.entry_id);
+    const recipient = decode(leg.block.address_hex);
+    const cases = originals.cases.filter(row => row.leg === leg.leg);
+    const base = cases.find(row => row.kind === "original");
+    require(base.wire_sha256 === leg.fixture_original_sha256 && base.block_hash === leg.hash, "NoM original pin");
+    const args = row => [decode(row.wire_hex), decode(row.wire_sha256), decode(row.block_hash),
+      chain, entry, recipient, wire, key, adaptor];
+    const reject = (parameters, reason) => {
+      require(verifyNoMUnlockOriginalV1(...parameters) === false, reason);
+      refused += 1;
+    };
+    for (const row of cases) {
+      const parameters = args(row);
+      if (row.expected !== "valid") {
+        reject(parameters, "NoM invalid original");
+        continue;
+      }
+      require(verifyNoMUnlockOriginalV1(...parameters) === true, "NoM selected original");
+      accepted += 1;
+      if (row.kind !== "original") {
+        require(row.block_hash === base.block_hash, "NoM alternative encoding block hash");
+        parameters[1] = decode(base.wire_sha256);
+        reject(parameters, "NoM different original with the same block hash");
+      }
+    }
+    const flip = input => {
+      const other = input.slice();
+      other[other.length - 1] ^= 1;
+      return other;
+    };
+    const parameters = args(base);
+    const otherParity = adaptor.slice();
+    otherParity[0] ^= 1;
+    const invalidWire = wire.slice();
+    invalidWire[0] = 4;
+    for (const [position, value] of [
+      [1, flip(parameters[1])], [2, flip(parameters[2])], [3, flip(chain)], [4, flip(entry)],
+      [5, flip(recipient)], [6, invalidWire], [7, key.subarray(1)], [8, otherParity],
+      [3, chain.subarray(1)], [2, parameters[2].subarray(1)], [0, new Uint8Array(0)],
+      [0, new Uint8Array(8193)],
+    ]) {
+      const variant = parameters.slice();
+      variant[position] = value;
+      reject(variant, "NoM context, size or encoding refusal");
+    }
+  }
+  require(accepted === 12 && refused === 46, "NoM positive and refusal counts");
+  return { nom_original_rows: accepted, nom_original_refusals: refused };
 }

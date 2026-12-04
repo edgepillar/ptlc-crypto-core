@@ -28,5 +28,6 @@ and `prost-derive` under Apache 2.0 terms. The NoM protobuf field layout is
 attributed to the pinned go-zenon source in the README.
 
 The browser package uses [`wasm-bindgen` 0.2.130](https://github.com/wasm-bindgen/wasm-bindgen/releases/tag/0.2.130)
-and selects the [JavaScript backend in `getrandom` 0.2.17](https://docs.rs/getrandom/0.2.17/getrandom/#webassembly-support).
-Both packages retain their upstream MIT or Apache 2.0 license terms.
+and [`js-sys` 0.3.107](https://crates.io/crates/js-sys/0.3.107) for the WASM
+and typed array boundary. It selects the [JavaScript backend in `getrandom` 0.2.17](https://docs.rs/getrandom/0.2.17/getrandom/#webassembly-support).
+These packages retain their upstream MIT or Apache 2.0 license terms.

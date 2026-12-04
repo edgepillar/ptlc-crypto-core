@@ -351,7 +351,7 @@ cargo build --offline --manifest-path wasm/Cargo.toml --target wasm32-unknown-un
 wasm-bindgen --target web --out-dir wasm/pkg --out-name ptlc_crypto_core \
   wasm/target/wasm32-unknown-unknown/debug/ptlc_crypto_core_web.wasm
 node wasm/tests/smoke.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm \
-  tests/v1.json tests/musig2_public_v1.json
+  tests/v1.json tests/musig2_public_v1.json tests/nom_send_v1.json tests/nom_original_v1.json
 ```
 
 `verifyV1` checks public v1 bytes and `importMuSig2` imports a verified legacy
@@ -360,6 +360,23 @@ checks the pre-signature and returns whether the 64-byte BIP340 signature
 matches its exact nonce and context. The return value is a boolean. The native
 equivalent is `VerifiedPreSignature::verify_completion`, which reports the
 reason for refusal. [BIP340 verification](https://github.com/bitcoin/bips/blob/13283d7a644ba8e98efe41b937e921aa25328352/bip-0340.mediawiki#verification).
+
+`verifyNoMUnlockOriginalV1(original, originalDigest, blockHash, chainIdBytes,
+entryId, recipient, wire, entryKey, adaptorPoint)` checks a public completion
+in a selected zero-amount NoM Unlock or ProxyUnlock original. Supply eight
+big-endian chain identifier bytes, both independently selected 32-byte
+digests, the selected entry and recipient, and the canonical v1 pre-signature
+and public keys as `Uint8Array` values. The function checks the original's
+8,192-byte limit before copying it, then verifies the account signature and the
+completion in the derived fixed-recipient context. It returns a boolean.
+The caller establishes the expected digests, terms, inclusion and receive
+outcome separately. [Pinned Unlock rules](https://github.com/zenon-network/go-zenon/blob/d44923bb3407adb8fe7649d33e6b4e47af861cd7/vm/embedded/implementation/ptlc.go#L455-L525).
+
+Node.js and a nonpersistent WKWebView used the same generated package.
+Each accepted 12 independently selected original encodings and refused 46
+cases. The refusal coverage includes substitution of different original
+bytes with the same node hash. Four native original tests also passed.
+[NoM original browser verification](evidence/nom-original-browser.json).
 
 The browser consumer selects the JavaScript backend of `getrandom`
 for the transitive MuSig2 dependency. The standalone build failure without

@@ -22,6 +22,7 @@ pub enum UnlockError {
     Contract,
     Entry,
     Destination,
+    Amount,
     Encoding,
     Core(Error),
 }
@@ -143,5 +144,25 @@ impl FixedUnlock {
         send: &crate::nom_original::VerifiedOriginalSend<'_>,
     ) -> Result<CompletionSecret, UnlockError> {
         self.extract_from_call(entry_key, adaptor, pre, &send.call())
+    }
+
+    /// Verify the public completion on an account-verified zero-amount original.
+    /// The caller selects the original bytes, entry key and fixed recipient.
+    #[cfg(feature = "nom-original")]
+    pub fn verify_original_completion(
+        &self,
+        entry_key: &VerificationKey,
+        adaptor: &AdaptorPoint,
+        pre: &PreSignature,
+        send: &crate::nom_original::VerifiedOriginalSend<'_>,
+    ) -> Result<(), UnlockError> {
+        if send.amount() != &[0; 32] {
+            return Err(UnlockError::Amount);
+        }
+        let call = send.call();
+        let signature = self.witness(&call)?;
+        pre.verify(entry_key, adaptor, &self.message)?
+            .verify_completion(signature)?;
+        Ok(())
     }
 }

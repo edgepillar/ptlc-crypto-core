@@ -8,20 +8,22 @@ async function fixture(name) {
 }
 
 try {
-  const [{ exercise }, api] = await Promise.all([
+  const [{ exercise, exerciseNomOriginal }, api] = await Promise.all([
     import("./cases.mjs"),
     import("./ptlc_crypto_core.js"),
   ]);
   stage = "load-fixtures";
-  const [v1, legacy, wasm] = await Promise.all([
+  const [v1, legacy, signed, originals, wasm] = await Promise.all([
     fixture("./v1.json").then(response => response.json()),
     fixture("./musig2_public_v1.json").then(response => response.json()),
+    fixture("./nom_send_v1.json").then(response => response.json()),
+    fixture("./nom_original_v1.json").then(response => response.json()),
     fixture("./ptlc_crypto_core_bg.wasm").then(response => response.arrayBuffer()),
   ]);
   stage = "instantiate";
   await api.default({ module_or_path: wasm });
   stage = "verify-vectors";
-  post({ status: "PASS", ...exercise(api, v1, legacy) });
+  post({ status: "PASS", ...exercise(api, v1, legacy), ...exerciseNomOriginal(api, signed, originals) });
 } catch (error) {
   const types = ["CompileError", "LinkError", "RuntimeError", "SyntaxError", "TypeError"];
   post({ status: "FAIL", stage, error: types.includes(error.name) ? error.name : "check" });

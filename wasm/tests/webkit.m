@@ -56,10 +56,12 @@ static NSString *const PageURL = @"ptlc-check://fixture/index.html";
     NSDictionary *body = [message.body isKindOfClass:NSDictionary.class] ? message.body : @{};
     if ([body[@"status"] isEqual:@"PASS"] && [body[@"core_v1_rows"] isEqual:@6] &&
         [body[@"musig2_aggregate_pairs"] isEqual:@2] && [body[@"refusal_checks"] isEqual:@20] &&
-        [body[@"completion_rows"] isEqual:@8] && [body[@"completion_refusals"] isEqual:@20]) {
+        [body[@"completion_rows"] isEqual:@8] && [body[@"completion_refusals"] isEqual:@20] &&
+        [body[@"nom_original_rows"] isEqual:@12] && [body[@"nom_original_refusals"] isEqual:@46]) {
         self.result = @{@"status": @"PASS", @"core_v1_rows": @6,
             @"musig2_aggregate_pairs": @2, @"refusal_checks": @20,
-            @"completion_rows": @8, @"completion_refusals": @20};
+            @"completion_rows": @8, @"completion_refusals": @20,
+            @"nom_original_rows": @12, @"nom_original_refusals": @46};
         return;
     }
     NSArray *stages = @[@"load-module", @"load-fixtures", @"instantiate", @"verify-vectors"];
@@ -78,7 +80,8 @@ int main(int argc, const char *argv[]) {
         NSString *package = @(argv[2]);
         NSMutableDictionary<NSString *, NSData *> *assets = [NSMutableDictionary new];
         for (NSString *name in @[@"index.html", @"webkit.mjs", @"cases.mjs", @"v1.json",
-                @"musig2_public_v1.json", @"ptlc_crypto_core.js", @"ptlc_crypto_core_bg.wasm"]) {
+                @"musig2_public_v1.json", @"nom_send_v1.json", @"nom_original_v1.json",
+                @"ptlc_crypto_core.js", @"ptlc_crypto_core_bg.wasm"]) {
             NSString *directory = [name hasPrefix:@"ptlc_crypto_core"] ? package : tests;
             NSData *data = [NSData dataWithContentsOfFile:[directory stringByAppendingPathComponent:name]
                 options:NSDataReadingMappedIfSafe error:nil];

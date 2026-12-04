@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{nom_send::{SendError, UserSend}, nom_unlock::UnlockCall};
 
-const MAX_ORIGINAL_BYTES: usize = 8192;
+pub const MAX_ORIGINAL_BYTES: usize = 8192;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum OriginalError {
