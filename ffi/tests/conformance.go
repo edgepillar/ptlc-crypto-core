@@ -39,6 +39,14 @@ func agrees(record []byte) bool {
 			}
 		}
 		return true
+	case 3:
+		var completion C.ptlc_crypto_core_v1_completion_input
+		completion.verification = input
+		for i := range completion.signature {
+			completion.signature[i] = C.uint8_t(record[164+i])
+		}
+		return record[228] == 0 &&
+			C.ptlc_crypto_core_v1_verify_completion(completion) == C.uint32_t(record[1])
 	default:
 		return false
 	}
@@ -46,22 +54,26 @@ func agrees(record []byte) bool {
 
 func main() {
 	const recordBytes = 229
-	const cases = 18
+	const legacyCases = 18
+	const extendedCases = 36
 	if len(os.Args) != 2 {
 		panic("expected one conformance fixture")
 	}
 	data, err := os.ReadFile(os.Args[1])
-	if err != nil || len(data) != recordBytes*cases {
+	if err != nil || (len(data) != recordBytes*legacyCases && len(data) != recordBytes*extendedCases) {
 		panic("invalid conformance fixture")
 	}
-	if C.sizeof_ptlc_crypto_core_v1_verify_input != 162 || C.sizeof_ptlc_crypto_core_v1_import_result != 66 {
+	if C.sizeof_ptlc_crypto_core_v1_verify_input != 162 || C.sizeof_ptlc_crypto_core_v1_import_result != 66 ||
+		C.sizeof_ptlc_crypto_core_v1_completion_input != 226 {
 		panic("C ABI layout mismatch")
 	}
+	cases := len(data) / recordBytes
 	for index := 0; index < cases; index++ {
 		start := index * recordBytes
-		if !agrees(data[start : start+recordBytes]) {
+		record := data[start : start+recordBytes]
+		if (index >= legacyCases) != (record[0] == 3) || !agrees(record) {
 			panic(fmt.Sprintf("Go cgo ABI case %d failed", index))
 		}
 	}
-	fmt.Println("Passed 18 Go cgo ABI cases")
+	fmt.Printf("Passed %d Go cgo ABI cases\n", cases)
 }

@@ -8,10 +8,12 @@ typedef struct {
     uint8_t operation;
     uint8_t status;
     ptlc_crypto_core_v1_verify_input input;
-    uint8_t expected[65];
+    uint8_t payload[65];
 } test_case;
 
 _Static_assert(sizeof(ptlc_crypto_core_v1_verify_input) == 162, "unexpected input size");
+_Static_assert(sizeof(ptlc_crypto_core_v1_completion_input) == 226, "unexpected completion size");
+_Static_assert(offsetof(ptlc_crypto_core_v1_completion_input, signature) == 162, "unexpected signature offset");
 _Static_assert(sizeof(ptlc_crypto_core_v1_import_result) == 66, "unexpected result size");
 _Static_assert(offsetof(ptlc_crypto_core_v1_import_result, pre_signature) == 1, "unexpected result offset");
 _Static_assert(sizeof(test_case) == 229, "unexpected fixture record size");
@@ -23,7 +25,13 @@ static int agrees(const test_case *test) {
         case 2: {
             ptlc_crypto_core_v1_import_result result = ptlc_crypto_core_v1_musig2_import(test->input);
             return result.status == test->status &&
-                memcmp(result.pre_signature, test->expected, sizeof(test->expected)) == 0;
+                memcmp(result.pre_signature, test->payload, sizeof(test->payload)) == 0;
+        }
+        case 3: {
+            ptlc_crypto_core_v1_completion_input completion = {.verification = test->input};
+            memcpy(completion.signature, test->payload, sizeof(completion.signature));
+            return test->payload[64] == 0 &&
+                ptlc_crypto_core_v1_verify_completion(completion) == test->status;
         }
         default:
             return 0;
@@ -39,8 +47,13 @@ int main(int argc, char **argv) {
         return 2;
     }
     test_case test;
-    for (int index = 0; index < 18; ++index) {
-        if (fread(&test, sizeof(test), 1, fixture) != 1 || !agrees(&test)) {
+    int index = 0;
+    for (; index < 36; ++index) {
+        size_t bytes = fread(&test, 1, sizeof(test), fixture);
+        if (bytes == 0 && index == 18 && !ferror(fixture)) {
+            break;
+        }
+        if (bytes != sizeof(test) || (index >= 18) != (test.operation == 3) || !agrees(&test)) {
             fprintf(stderr, "C ABI case %d failed\n", index);
             fclose(fixture);
             return 3;
@@ -51,6 +64,6 @@ int main(int argc, char **argv) {
     if (!complete) {
         return 4;
     }
-    puts("Passed 18 C ABI cases");
+    printf("Passed %d C ABI cases\n", index);
     return 0;
 }

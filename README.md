@@ -50,8 +50,17 @@ result with the status followed by the canonical v1 pre-signature on success
 or 65 zero bytes on refusal. The Rust bindings declare the ABI symbols with
 `unsafe(no_mangle)` and pass no pointers across the boundary.
 
+`ptlc_crypto_core_v1_verify_completion` takes the same verification request
+followed by the 64-byte public BIP340 signature in a 226-byte value. It
+verifies the pre-signature before checking the completion. Status `3`
+reports an invalid signature with the expected nonce bytes. Status `4`
+reports a nonce mismatch before signature verification.
+
+Build the macOS library with a relative install ID so it carries no build path.
+
 ```sh
-cargo build --offline --release --manifest-path ffi/Cargo.toml
+CARGO_PROFILE_RELEASE_STRIP=none cargo rustc --offline --release --manifest-path ffi/Cargo.toml -- \
+  -C link-arg=-Wl,-install_name,@rpath/libptlc_crypto_core_ffi.dylib
 python3 -B ffi/tests/abi_vectors.py tests/v1.json tests/musig2_public_v1.json ffi/target/abi-cases.bin
 ```
 
@@ -60,6 +69,10 @@ same 18-case corpus. Each record carries the operation, expected status,
 162-byte request, and 65-byte expected import output. Operation `1` selects
 verification and operation `2` selects import. The corpus checks the full
 returned wire against an independent calculation using only public points.
+Generate the extended 36-case corpus with the same arguments and
+`--with-completions`. Operation `3` uses the final 65 bytes for the
+64-byte completion followed by a zero byte. The original 18 records
+keep their encoding. All three callers accept either corpus.
 
 Run the three callers against a local macOS build from the repository root.
 
@@ -76,6 +89,9 @@ dart ffi/tests/conformance.dart "$ffi_lib_dir/libptlc_crypto_core_ffi.dylib" ffi
 The [C ABI conformance record](evidence/c-abi-conformance.json) identifies the
 tested library and corpus. The [original C ABI smoke record](evidence/c-abi.json)
 covers the initial three verifier cases.
+The [completion ABI record](evidence/ffi-public-completion-native.json) covers
+both corpora through all three callers on macOS ARM64 and records the relative
+install ID of the tested library.
 
 ### Native verification worker
 

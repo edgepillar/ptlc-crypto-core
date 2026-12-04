@@ -1,8 +1,8 @@
 """Encode the C ABI conformance cases from the frozen public fixtures."""
 
+import argparse
 import hashlib
 import json
-import sys
 from pathlib import Path
 
 
@@ -46,15 +46,19 @@ def input_bytes(row, signature):
         bytes.fromhex(row[name]) for name in ("public_key", "adaptor_point", "message")
     )
 
+def canonical_legacy_wire(row):
+    signature = bytes.fromhex(row["legacy_wire"])
+    nonce = canonical_public_nonce(signature[:33], bytes.fromhex(row["adaptor_point"]))
+    assert nonce[1:] == bytes.fromhex(row["completed_signature"])[:32]
+    return nonce + signature[33:]
+
 
 def vector_bytes(v1, legacy):
     assert (len(v1), len(legacy)) == (6, 2)
     positives = [case(1, 0, input_bytes(row, bytes.fromhex(row["wire"]))) for row in v1]
     for row in legacy:
         signature = bytes.fromhex(row["legacy_wire"])
-        nonce = canonical_public_nonce(signature[:33], bytes.fromhex(row["adaptor_point"]))
-        assert nonce[1:] == bytes.fromhex(row["completed_signature"])[:32]
-        positives.append(case(2, 0, input_bytes(row, signature), nonce + signature[33:]))
+        positives.append(case(2, 0, input_bytes(row, signature), canonical_legacy_wire(row)))
 
     negatives = []
     for operation, row, field in ((1, v1[0], "wire"), (2, legacy[0], "legacy_wire")):
@@ -72,12 +76,58 @@ def vector_bytes(v1, legacy):
     return b"".join(positives + negatives)
 
 
+def completion_cases(v1, legacy):
+    def completion(row):
+        return bytes.fromhex(row["completed_signature"])
+
+    def record(status, request, signature):
+        assert len(signature) == 64
+        return case(3, status, request, signature + b"\0")
+
+    def v1_request(row):
+        return input_bytes(row, bytes.fromhex(row["wire"]))
+
+    positives = [record(0, v1_request(row), completion(row)) for row in v1]
+    positives.extend(record(0, input_bytes(row, canonical_legacy_wire(row)), completion(row)) for row in legacy)
+
+    request = v1_request(v1[0])
+    signature = completion(v1[0])
+    negatives = [
+        record(1, b"\x04" + request[1:], signature),
+        record(1, request[:65] + bytes([255]) * 32 + request[97:], signature),
+        record(1, request[:97] + b"\x04" + request[98:], signature),
+        record(2, request[:97] + bytes([request[97] ^ 1]) + request[98:], signature),
+        record(2, request[:130] + bytes([request[130] ^ 1]) + request[131:], signature),
+        record(3, request, signature[:-1] + bytes([signature[-1] ^ 1])),
+        record(3, request, signature[:32] + bytes([255]) * 32),
+        record(4, request, bytes([255]) * 32 + signature[32:]),
+    ]
+
+    pair = {row["id"]: row for row in v1}
+    even = pair["adaptor-parity-even"]
+    odd = pair["adaptor-parity-odd"]
+    assert even["public_key"] == odd["public_key"] and even["message"] == odd["message"]
+    assert completion(even)[:32] != completion(odd)[:32]
+    negatives.extend(
+        record(4, v1_request(row), completion(other)) for row, other in ((even, odd), (odd, even))
+    )
+    assert (len(positives), len(negatives)) == (8, 10)
+    return b"".join(positives + negatives)
+
+
 def main():
-    _, v1_path, legacy_path, output_path = sys.argv
-    v1 = fixture(v1_path, "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571")
-    legacy = fixture(legacy_path, "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3")
-    data = vector_bytes(v1["positive"], legacy["vectors"])
-    with Path(output_path).open("xb") as output:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--with-completions", action="store_true")
+    parser.add_argument("v1_path")
+    parser.add_argument("legacy_path")
+    parser.add_argument("output_path", type=Path)
+    args = parser.parse_args()
+    v1 = fixture(args.v1_path, "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571")["positive"]
+    legacy = fixture(args.legacy_path, "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3")["vectors"]
+    data = vector_bytes(v1, legacy)
+    if args.with_completions:
+        data += completion_cases(v1, legacy)
+    with args.output_path.open("xb") as output:
         output.write(data)
 
 
