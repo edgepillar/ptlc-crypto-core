@@ -327,8 +327,9 @@ The frozen corpus contains variants with the same node hash and valid account
 signature but different SHA-256 digests of the original bytes.
 [Original-byte conformance corpus](https://github.com/edgepillar/ptlc-research/blob/e6ee348c6520a2a0862e421347547dfeca346356/compatibility/fixtures/nom_signed_originals_v1.json).
 
-`FixedUnlock::extract_from_send` takes a verified send and checks its inner
-BIP340 witness against the retained lock and recipient. Both verification
+`FixedUnlock::extract_from_send` takes a verified send, requires zero
+attached amount and checks its inner BIP340 witness against the retained
+lock and recipient. Both verification
 layers operate offline. The caller still establishes chain inclusion and
 receive execution. [Signed-send fixture](tests/nom_send_v1.json).
 [Native verification record](evidence/nom-send.json).
@@ -349,8 +350,9 @@ The returned value retains the supplied byte slice and both digests.
 The research profile accepts up to 8,192 original bytes and requires the
 version 1 user-send shape. The same node hash can identify several valid
 protobuf encodings. Each encoding requires its own independently selected
-original digest. `FixedUnlock::extract_from_original` validates the inner
-witness from the decoded call of the verified original.
+original digest. `FixedUnlock::extract_from_original` requires zero attached
+amount and validates the inner witness from the decoded call of the verified
+original.
 [Original-byte fixture](tests/nom_original_v1.json).
 [Native verification record](evidence/nom-original.json).
 
@@ -371,6 +373,10 @@ on drop.
 `check_long_original` checks a separately selected, account-verified long
 original against the retained completion. It validates the entry, recipient,
 pre-signature nonce and BIP340 signature without deriving the witness again.
+Both paired-recovery legs require an account-verified zero-amount Unlock or
+ProxyUnlock. This requirement applies to short admission, extraction and the
+long original check.
+[Pinned Unlock and ProxyUnlock validation](https://github.com/zenon-network/go-zenon/blob/d44923bb3407adb8fe7649d33e6b4e47af861cd7/vm/embedded/implementation/ptlc.go#L455-L525).
 The caller selects the exact originals, establishes their observation
 provenance, and enforces its durable recovery and handoff policy. This
 interface issues no account signature or chain outcome.

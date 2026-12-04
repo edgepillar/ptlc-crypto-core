@@ -1,6 +1,6 @@
 //! Offline recovery for an agreed pair of fixed-recipient NoM entries.
 
-use super::{FixedUnlock, UnlockCall, UnlockError};
+use super::{FixedUnlock, UnlockCall, UnlockError, require_zero_unlock_amount};
 use crate::{
     AdaptorPoint, CompletionSecret, PreSignature, SIGNATURE_BYTES, VerificationKey,
     VerifiedPreSignature,
@@ -78,15 +78,16 @@ impl<'a> FixedRecovery<'a> {
         &self,
         original: &VerifiedOriginalSend<'_>,
     ) -> Result<(), RecoveryError> {
-        self.check_short_call(&original.call())
+        self.check_short_call(original.amount(), &original.call())
     }
 
     /// Check an account-verified send decoded from an observation.
     pub fn check_short_send(&self, send: &VerifiedUserSend<'_>) -> Result<(), RecoveryError> {
-        self.check_short_call(send.call())
+        self.check_short_call(send.amount(), send.call())
     }
 
-    fn check_short_call(&self, call: &UnlockCall<'_>) -> Result<(), RecoveryError> {
+    fn check_short_call(&self, amount: &[u8; 32], call: &UnlockCall<'_>) -> Result<(), RecoveryError> {
+        require_zero_unlock_amount(amount).map_err(RecoveryError::Short)?;
         let signature = self.short.witness(call).map_err(RecoveryError::Short)?;
         self.short_pre
             .validate_completion(signature)
@@ -112,7 +113,7 @@ impl<'a> FixedRecovery<'a> {
         original: &VerifiedOriginalSend<'_>,
     ) -> Result<RecoveredCompletion, RecoveryError> {
         Ok(RecoveredCompletion {
-            signature: self.recover_from_call(&original.call())?,
+            signature: self.recover_from_call(original.amount(), &original.call())?,
             short_block_hash: *original.block_hash(),
             short_original_digest: *original.original_digest(),
         })
@@ -123,10 +124,15 @@ impl<'a> FixedRecovery<'a> {
         &self,
         send: &VerifiedUserSend<'_>,
     ) -> Result<[u8; SIGNATURE_BYTES], RecoveryError> {
-        self.recover_from_call(send.call())
+        self.recover_from_call(send.amount(), send.call())
     }
 
-    fn recover_from_call(&self, call: &UnlockCall<'_>) -> Result<[u8; SIGNATURE_BYTES], RecoveryError> {
+    fn recover_from_call(
+        &self,
+        amount: &[u8; 32],
+        call: &UnlockCall<'_>,
+    ) -> Result<[u8; SIGNATURE_BYTES], RecoveryError> {
+        require_zero_unlock_amount(amount).map_err(RecoveryError::Short)?;
         let signature = self.short.witness(call).map_err(RecoveryError::Short)?;
         let mut bytes = self
             .short_pre
@@ -146,6 +152,7 @@ impl<'a> FixedRecovery<'a> {
         retained_completion: &[u8; SIGNATURE_BYTES],
         original: &VerifiedOriginalSend<'_>,
     ) -> Result<(), RecoveryError> {
+        require_zero_unlock_amount(original.amount()).map_err(RecoveryError::Long)?;
         let signature = self.long.witness(&original.call()).map_err(RecoveryError::Long)?;
         if signature != retained_completion {
             return Err(RecoveryError::CompletionMismatch);

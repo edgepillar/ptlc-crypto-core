@@ -54,6 +54,14 @@ fn word_is(word: &[u8], value: u8) -> bool {
     word[..WORD_BYTES - 1].iter().all(|byte| *byte == 0) && word[WORD_BYTES - 1] == value
 }
 
+#[cfg(feature = "nom-send")]
+fn require_zero_unlock_amount(amount: &[u8; 32]) -> Result<(), UnlockError> {
+    if amount != &[0; 32] {
+        return Err(UnlockError::Amount);
+    }
+    Ok(())
+}
+
 impl FixedUnlock {
     pub fn new(chain_id: u64, entry_id: [u8; 32], destination: [u8; 20]) -> Result<Self, UnlockError> {
         if destination[0] != 0 || destination == [0; 20] {
@@ -109,6 +117,7 @@ impl FixedUnlock {
 
     /// Recover a witness for the retained entry key and adaptor pre-signature.
     /// Success verifies the cryptographic evidence in the supplied send data.
+    /// The caller checks the account authorization and zero amount for a raw call.
     pub fn extract_from_call(
         &self,
         entry_key: &VerificationKey,
@@ -131,6 +140,7 @@ impl FixedUnlock {
         pre: &PreSignature,
         send: &crate::nom_send::VerifiedUserSend<'_>,
     ) -> Result<CompletionSecret, UnlockError> {
+        require_zero_unlock_amount(send.amount())?;
         self.extract_from_call(entry_key, adaptor, pre, send.call())
     }
 
@@ -143,6 +153,7 @@ impl FixedUnlock {
         pre: &PreSignature,
         send: &crate::nom_original::VerifiedOriginalSend<'_>,
     ) -> Result<CompletionSecret, UnlockError> {
+        require_zero_unlock_amount(send.amount())?;
         self.extract_from_call(entry_key, adaptor, pre, &send.call())
     }
 
@@ -156,9 +167,7 @@ impl FixedUnlock {
         pre: &PreSignature,
         send: &crate::nom_original::VerifiedOriginalSend<'_>,
     ) -> Result<(), UnlockError> {
-        if send.amount() != &[0; 32] {
-            return Err(UnlockError::Amount);
-        }
+        require_zero_unlock_amount(send.amount())?;
         let call = send.call();
         let signature = self.witness(&call)?;
         pre.verify(entry_key, adaptor, &self.message)?
