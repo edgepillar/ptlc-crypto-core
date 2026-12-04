@@ -1,8 +1,10 @@
-//! Public-data C bindings for PTLC v1 verification, completions and MuSig2 import.
+//! Public-data C bindings for PTLC v1 verification, NoM originals and MuSig2 import.
 
 use ptlc_crypto_core::{
     AdaptorPoint, Error, PRESIGNATURE_BYTES, PreSignature, SIGNATURE_BYTES, VerificationKey,
     musig2_compat::import_legacy,
+    nom_original::{MAX_ORIGINAL_BYTES, verify_original_send},
+    nom_unlock::FixedUnlock,
 };
 
 const VALID: u32 = 0;
@@ -25,6 +27,20 @@ pub struct CompletionInput {
     pub signature: [u8; SIGNATURE_BYTES],
 }
 
+#[repr(C)]
+pub struct NomUnlockOriginalInput {
+    pub original_digest: [u8; 32],
+    pub block_hash: [u8; 32],
+    pub chain_id_be: [u8; 8],
+    pub entry_id: [u8; 32],
+    pub recipient: [u8; 20],
+    pub pre_signature: [u8; PRESIGNATURE_BYTES],
+    pub entry_key: [u8; 32],
+    pub adaptor_point: [u8; 33],
+    pub original_length_be: [u8; 2],
+    pub original: [u8; MAX_ORIGINAL_BYTES],
+}
+
 impl VerifyInput {
     fn context(&self) -> Result<(VerificationKey, AdaptorPoint), Error> {
         Ok((
@@ -45,6 +61,9 @@ const _: () = {
     assert!(core::mem::size_of::<CompletionInput>() == 226);
     assert!(core::mem::offset_of!(CompletionInput, signature) == 162);
     assert!(core::mem::size_of::<ImportResult>() == 66);
+    assert!(core::mem::offset_of!(NomUnlockOriginalInput, original_length_be) == 254);
+    assert!(core::mem::offset_of!(NomUnlockOriginalInput, original) == 256);
+    assert!(core::mem::size_of::<NomUnlockOriginalInput>() == 8448);
 };
 
 // SAFETY: This unique symbol and its C layout are specified in the public header.
@@ -57,6 +76,26 @@ pub extern "C" fn ptlc_crypto_core_v1_verify(input: VerifyInput) -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn ptlc_crypto_core_v1_verify_completion(input: CompletionInput) -> u32 {
     verify(&input.verification, Some(&input.signature))
+}
+
+// SAFETY: This unique symbol and its C layout are specified in the public header.
+#[unsafe(no_mangle)]
+pub extern "C" fn ptlc_crypto_core_v1_verify_nom_unlock_original(input: NomUnlockOriginalInput) -> u8 {
+    let length = usize::from(u16::from_be_bytes(input.original_length_be));
+    let Some(original) = input.original.get(..length) else {
+        return 0;
+    };
+    let (Ok(unlock), Ok(pre), Ok(key), Ok(adaptor)) = (
+        FixedUnlock::new(u64::from_be_bytes(input.chain_id_be), input.entry_id, input.recipient),
+        PreSignature::from_bytes(&input.pre_signature),
+        VerificationKey::from_bytes(input.entry_key),
+        AdaptorPoint::from_bytes(input.adaptor_point),
+    ) else {
+        return 0;
+    };
+    let valid = verify_original_send(original, &input.original_digest, &input.block_hash)
+        .is_ok_and(|send| unlock.verify_original_completion(&key, &adaptor, &pre, &send).is_ok());
+    u8::from(valid)
 }
 
 fn verify(input: &VerifyInput, signature: Option<&[u8; SIGNATURE_BYTES]>) -> u32 {

@@ -93,6 +93,41 @@ The [completion ABI record](evidence/ffi-public-completion-native.json) covers
 both corpora through all three callers on macOS ARM64 and records the relative
 install ID of the tested library.
 
+`ptlc_crypto_core_v1_verify_nom_unlock_original` checks a selected NoM
+protobuf account-block original and its fixed-recipient Unlock completion.
+It takes a separate 8,448-byte value and returns `1` on success or `0` on
+refusal. Supply the independently selected original SHA-256 and NoM block
+hash, the big-endian chain ID, the entry ID, the payable recipient, the
+canonical v1 pre-signature, the entry key and the compressed adaptor point.
+Set the original byte length as a two-byte big-endian value and initialize
+the full input. Verification reads only the selected prefix of the
+8,192-byte original array.
+
+Success binds the account-verified zero-amount original and the public
+BIP340 completion to the supplied context. Chain inclusion, confirmation
+time and contract receive outcome require independent evidence. The ABI
+returns a verification result and exposes no signing or witness output.
+
+Use the same library build for the NoM original conformance drivers.
+
+```sh
+python3 -B ffi/tests/nom_original_vectors.py tests/nom_send_v1.json tests/nom_original_v1.json ffi/target/nom-original-cases.bin
+cc -I ffi/include ffi/tests/nom_original.c -L "$ffi_lib_dir" \
+  -lptlc_crypto_core_ffi -Wl,-rpath,"$ffi_lib_dir" -o ffi/target/nom-original-c
+ffi/target/nom-original-c ffi/target/nom-original-cases.bin
+CGO_LDFLAGS="'-L$ffi_lib_dir' -lptlc_crypto_core_ffi '-Wl,-rpath,$ffi_lib_dir'" \
+  GO111MODULE=off GOPROXY=off GOTOOLCHAIN=local go run ffi/tests/nom_original.go ffi/target/nom-original-cases.bin
+dart ffi/tests/nom_original.dart "$ffi_lib_dir/libptlc_crypto_core_ffi.dylib" ffi/target/nom-original-cases.bin
+```
+
+The corpus checks both swap legs, alternate protobuf encodings with the
+same block hash, exact-byte selection, the fixed completion context and
+original length bounds.
+
+The [NoM original ABI record](evidence/nom-original-native-abi.json) covers
+12 accepted originals and 46 refusals per caller on macOS ARM64, alongside
+both existing ABI corpora.
+
 ### Native verification worker
 
 The optional `ptlc-verify-worker` binary handles one public verification

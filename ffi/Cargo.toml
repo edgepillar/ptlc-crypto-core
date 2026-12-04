@@ -10,4 +10,4 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-ptlc-crypto-core = { path = "..", features = ["musig2"] }
+ptlc-crypto-core = { path = "..", features = ["musig2", "nom-original"] }
