@@ -339,7 +339,13 @@ node wasm/tests/smoke.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core
 ```
 
 `verifyV1` checks public v1 bytes and `importMuSig2` imports a verified legacy
-artifact. The browser consumer selects the JavaScript backend of `getrandom`
+artifact. `verifyCompletionV1(wire, publicKey, adaptorPoint, message, signature)`
+checks the pre-signature and returns whether the 64-byte BIP340 signature
+matches its exact nonce and context. The return value is a boolean. The native
+equivalent is `VerifiedPreSignature::verify_completion`, which reports the
+reason for refusal. [BIP340 verification](https://github.com/bitcoin/bips/blob/13283d7a644ba8e98efe41b937e921aa25328352/bip-0340.mediawiki#verification).
+
+The browser consumer selects the JavaScript backend of `getrandom`
 for the transitive MuSig2 dependency. The standalone build failure without
 that backend is retained in the MuSig2 evidence.
 
@@ -347,6 +353,12 @@ The same generated module and Wasm binary passed in a nonpersistent macOS
 WKWebView and Node.js. Each host passed six v1 vectors, two MuSig2 aggregate
 artifacts, and twenty refusal checks. [Web package evidence](evidence/browser-package.json)
 and [WebKit evidence](evidence/webkit.json).
+
+The completion check passed in Node.js and a nonpersistent macOS WKWebView.
+Each host accepted eight matching completions and refused twenty cases.
+Two refusals used signatures valid for the same key and message with a
+different pre-signature nonce. The selected native suite passed five
+tests. [Completion verification evidence](evidence/public-completion.json).
 
 The Rust Wasm verifier and the pinned PTLC Console `adaptorVerify` function
 both accepted six shared v1 vectors and the sixteen legacy Dart fixtures

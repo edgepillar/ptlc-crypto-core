@@ -29,6 +29,26 @@ pub fn verify_v1(wire: &[u8], public_key: &[u8], adaptor_point: &[u8], message: 
     pre.verify(&key, &point, &digest).is_ok()
 }
 
+/// Check a canonical v1 pre-signature and its public BIP340 completion.
+#[wasm_bindgen(js_name = verifyCompletionV1)]
+pub fn verify_completion_v1(
+    wire: &[u8],
+    public_key: &[u8],
+    adaptor_point: &[u8],
+    message: &[u8],
+    signature: &[u8],
+) -> bool {
+    let (Ok(pre), Ok((key, point, digest))) = (
+        PreSignature::from_bytes(wire),
+        context(public_key, adaptor_point, message),
+    ) else {
+        return false;
+    };
+    pre.verify(&key, &point, &digest)
+        .and_then(|verified| verified.verify_completion(signature))
+        .is_ok()
+}
+
 /// Return the canonical v1 wire after verifying the legacy MuSig2 artifact.
 #[wasm_bindgen(js_name = importMuSig2)]
 pub fn import_musig2(

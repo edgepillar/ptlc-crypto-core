@@ -178,6 +178,11 @@ impl VerifiedPreSignature<'_> {
         Ok(signature.to_bytes())
     }
 
+    /// Check a BIP340 completion against this pre-signature's nonce and context.
+    pub fn verify_completion(&self, bytes: &[u8]) -> Result<(), Error> {
+        self.validate_completion(bytes).map(|_| ())
+    }
+
     fn validate_completion(&self, bytes: &[u8]) -> Result<Signature, Error> {
         let wire: [u8; SIGNATURE_BYTES] = bytes.try_into().map_err(|_| Error::Length)?;
         if wire[..32] != self.pre.0.R.to_xonly_bytes() {

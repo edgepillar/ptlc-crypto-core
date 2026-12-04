@@ -57,6 +57,7 @@ fn shared_wire_completion_and_extraction() {
         assert_eq!(input, [0; 32]);
         let signature = verified.complete(&witness).unwrap();
         assert_eq!(signature, bytes::<64>(&row["completed_signature"]));
+        assert_eq!(verified.verify_completion(&signature), Ok(()));
         assert_eq!(
             verified.extract(&signature).unwrap(),
             bytes::<32>(&row["adaptor_scalar"])
@@ -84,10 +85,11 @@ fn shared_refusal_cases_at_core_entry_points() {
             "completion" => {
                 let base = positives.iter().find(|v| v["id"] == row["base"]).unwrap();
                 let (pre, key, point, message) = parameters(base);
-                pre.verify(&key, &point, &message)
-                    .unwrap()
-                    .extract(&hex(&row["value"]))
-                    .err()
+                let verified = pre.verify(&key, &point, &message).unwrap();
+                let signature = hex(&row["value"]);
+                let public_error = verified.verify_completion(&signature).err();
+                assert_eq!(public_error, verified.extract(&signature).err());
+                public_error
             }
             _ => continue,
         };
@@ -124,6 +126,10 @@ fn strict_context_and_witness_checks() {
 
     let mut bad_signature = bytes::<64>(&row["completed_signature"]);
     bad_signature[63] ^= 1;
+    assert_eq!(
+        verified.verify_completion(&bad_signature),
+        Err(Error::Signature)
+    );
     assert_eq!(verified.extract(&bad_signature), Err(Error::Signature));
 
     let mut invalid_scalar = [0xff; 32];
@@ -132,6 +138,35 @@ fn strict_context_and_witness_checks() {
         Err(Error::Scalar)
     ));
     assert_eq!(invalid_scalar, [0; 32]);
+}
+
+#[test]
+fn valid_signature_with_a_different_nonce_does_not_complete() {
+    let suite = vectors();
+    let rows = suite["positive"].as_array().unwrap();
+    let even = rows
+        .iter()
+        .find(|row| row["id"] == "adaptor-parity-even")
+        .unwrap();
+    let odd = rows
+        .iter()
+        .find(|row| row["id"] == "adaptor-parity-odd")
+        .unwrap();
+    assert_eq!(even["public_key"], odd["public_key"]);
+    assert_eq!(even["message"], odd["message"]);
+
+    let even_sig = bytes::<64>(&even["completed_signature"]);
+    let odd_sig = bytes::<64>(&odd["completed_signature"]);
+    assert_ne!(even_sig[..32], odd_sig[..32]);
+    for (row, expected, other) in [(even, even_sig, odd_sig), (odd, odd_sig, even_sig)] {
+        let (pre, key, point, message) = parameters(row);
+        let verified = pre.verify(&key, &point, &message).unwrap();
+        assert_eq!(verified.verify_completion(&expected), Ok(()));
+        assert_eq!(
+            verified.verify_completion(&other),
+            Err(Error::NonceMismatch)
+        );
+    }
 }
 
 #[cfg(feature = "musig2")]

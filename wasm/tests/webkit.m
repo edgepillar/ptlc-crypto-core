@@ -55,9 +55,11 @@ static NSString *const PageURL = @"ptlc-check://fixture/index.html";
         ![message.name isEqualToString:@"result"]) return;
     NSDictionary *body = [message.body isKindOfClass:NSDictionary.class] ? message.body : @{};
     if ([body[@"status"] isEqual:@"PASS"] && [body[@"core_v1_rows"] isEqual:@6] &&
-        [body[@"musig2_aggregate_pairs"] isEqual:@2] && [body[@"refusal_checks"] isEqual:@20]) {
+        [body[@"musig2_aggregate_pairs"] isEqual:@2] && [body[@"refusal_checks"] isEqual:@20] &&
+        [body[@"completion_rows"] isEqual:@8] && [body[@"completion_refusals"] isEqual:@20]) {
         self.result = @{@"status": @"PASS", @"core_v1_rows": @6,
-            @"musig2_aggregate_pairs": @2, @"refusal_checks": @20};
+            @"musig2_aggregate_pairs": @2, @"refusal_checks": @20,
+            @"completion_rows": @8, @"completion_refusals": @20};
         return;
     }
     NSArray *stages = @[@"load-module", @"load-fixtures", @"instantiate", @"verify-vectors"];

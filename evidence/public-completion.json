@@ -1,0 +1,178 @@
+{
+  "application_core": "NO_GO",
+  "base_commit": "cc64ecf2efd0d92d82f921b52ffad8390be28052",
+  "commands": {
+    "native": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 3487,
+        "sha256": "73ce6722abdde2141beed5d2860807a9eaea1cdbbd5048657fd239124015a274"
+      },
+      "stdout": {
+        "bytes": 523,
+        "sha256": "a056358ea0c046c088b20ceac788cf0a3ae24e0259c6b885da5cc8e07a72fe39"
+      }
+    },
+    "node": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 127,
+        "sha256": "026f54bc2d72157983b6af704a7a8d6f80448f43d0a67c83181996dcef0dd5f1"
+      }
+    },
+    "setup": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 20,
+        "sha256": "5f678aa01a14d5bd785295e880a4e181decad345145fe659dcfc81840f72fe9b"
+      }
+    },
+    "wasm": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 3699,
+        "sha256": "fd5ecf2dade157375841d8c1fdbe1f96f1318021c5dfb0aa50cc26d4b251b945"
+      },
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "webkit": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 380,
+        "sha256": "0b662f88b0b58e90871b61946fc00fd12e92e0c8fc2e2865373a5acece84b79f"
+      }
+    }
+  },
+  "compiler_sha256": {
+    "cargo": "ad0566b5b484db86c6787b2c77d96c753c31193b23f36d121a334ecadaf6c788",
+    "rustc": "574f8ce13814c332aa5e63445f68ce7fee7c506f802d6135194731d2ae8370ad",
+    "rustdoc": "66611e63afe09dc839454ba4aebac5491ef8cc80f6f89d2ea1d2e66e35aa663e"
+  },
+  "controller_failure": "The initial result parser lacked its regular expression module import.",
+  "controller_outcome": "FAILURE",
+  "generated_package": {
+    "ptlc_crypto_core.d.ts": {
+      "bytes": 2606,
+      "sha256": "eea80986ebac1873e5187077abc8188bc6bb5841d9a7f3774630376e33f1cc16"
+    },
+    "ptlc_crypto_core.js": {
+      "bytes": 9922,
+      "sha256": "4b7408da023c590f0838f200b9295b1e601cf8db9d00bf411e9dc9456c9dffe6"
+    },
+    "ptlc_crypto_core_bg.wasm": {
+      "bytes": 988060,
+      "sha256": "db9e87b432e610f8ddbf397c59b702af2e1b04cf862cd358a7b5f05800e63691"
+    },
+    "ptlc_crypto_core_bg.wasm.d.ts": {
+      "bytes": 812,
+      "sha256": "a15095a9a50075f5049770bb9a02bed980abedd91b4141b52693443152fe624b"
+    }
+  },
+  "hosts": {
+    "node": {
+      "completion_refusals": 20,
+      "completion_rows": 8,
+      "core_v1_rows": 6,
+      "musig2_aggregate_pairs": 2,
+      "refusal_checks": 20,
+      "status": "PASS"
+    },
+    "webkit": {
+      "completion_refusals": 20,
+      "completion_rows": 8,
+      "core_v1_rows": 6,
+      "engine": "WKWebView",
+      "musig2_aggregate_pairs": 2,
+      "persistent_website_data": false,
+      "refusal_checks": 20,
+      "served_resources": [
+        "/cases.mjs",
+        "/index.html",
+        "/musig2_public_v1.json",
+        "/ptlc_crypto_core.js",
+        "/ptlc_crypto_core_bg.wasm",
+        "/v1.json",
+        "/webkit.mjs"
+      ],
+      "status": "PASS",
+      "webkit_framework_version": "22625.2.8.11.9"
+    }
+  },
+  "native_cases": [
+    "bip341_wallet_case_four_matches_the_output_and_both_control_blocks",
+    "shared_refusal_cases_at_core_entry_points",
+    "shared_wire_completion_and_extraction",
+    "strict_context_and_witness_checks",
+    "valid_signature_with_a_different_nonce_does_not_complete"
+  ],
+  "native_lock_sha256": "c8180bd0a130438fc6513585fc420947001970c75f954d35a8dae5aa20d0d24d",
+  "native_scope": "Pinned core dependency with v1 and Taproot integration tests in an isolated Cargo harness",
+  "node_version": "v26.5.0",
+  "reconciled_command_results": "PASS",
+  "resolved_core_manifest_sha256": "5e4c67bf83b5489b3008d51bcb49dc44159349eb4c6263d2746ea6478446b0ab",
+  "review": "PENDING",
+  "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "schema": "ptlc-public-completion-v1",
+  "scope": "Public v1 and imported legacy completions with no witness output",
+  "source_files": {
+    "Cargo.toml": "fdbc34f4546e3e9dcf9fbbefcce9d14e88016ab4902173833c7908cfb4c7f470",
+    "src/lib.rs": "599613c34f1cffdbd22f022e2e728254df8ade976c2313d2af6a746767a8841b",
+    "src/musig2_compat.rs": "dfa30c63ba8efaf0dc2e998366c56a8b6bc731014149a2a4572bf780ab54ca1a",
+    "src/musig2_compat/round.rs": "1d0ce708d8380752f7ada4b323a2e47332d65cbffbf6461736b7205c0e59f04c",
+    "src/nom_original.rs": "811617adbc648ab92faff59b8c6d61778d86bde75e2f5a1b567ad3164e655d04",
+    "src/nom_send.rs": "0fe9561e7533485626d20b726d89ca230be4c37814a4c33217cb4e00efe52754",
+    "src/nom_unlock.rs": "a1eb689a316ced7f673863ff65d647cb20181943e31d7568a6ece5cd79635b59",
+    "src/nom_unlock/recovery.rs": "73676d2f3df6709b46d605d782c97bd2cb76b6036f09660d4365c30c00706f9c",
+    "src/nonce_journal.rs": "2f8be60293435499ffce01969c4d590fcbfda1879fb34645b6361b9c481ed4ed",
+    "src/nonce_journal/anchored.rs": "4a6c02682372bdb330d632e6c786e93f9d719697d6c24813dfc7c98d80d5c65e",
+    "src/nonce_journal/anchored/tests.rs": "a3953ff60796d19c253437d85e4bf787628017509f9f40344af41dc3fdff980e",
+    "src/taproot.rs": "a6f220a6def472b075b996051d43aebce8198cc509b09ff5d15064854f61e826",
+    "tests/musig2_contributions_v1.json": "057d2faadd40fbec9afcf6f31430d6acbf373b9cb7cb5605df6134982547d611",
+    "tests/musig2_public_v1.json": "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3",
+    "tests/musig2_round_bindings_v1.json": "50458dd05a2c81d6bb44ed8bd30da9e0fccaa1728146531a520802280365e099",
+    "tests/nom_original.rs": "6ef38fffd6e671e4861d685c1707aeee41bcdbb084a17fb6d5e42aaf2203577c",
+    "tests/nom_original_v1.json": "edcc3975e31a9bf51950de5ba969e41e5c1bb8dab34e2b7a6e4079640024c813",
+    "tests/nom_send.rs": "8e121973a6117b1afdb6cd06131861d986e8cf9bb0584ff065fcb57dc18fa19c",
+    "tests/nom_send_v1.json": "0474c6b5d2e98da3c6ce574d45315b2c87c8527c8a5a46be324d0cc566401496",
+    "tests/nom_unlock.rs": "c32560f90db04373ebc7d4f74fd63ac254e095e7d9412b0a1a42743202b2652c",
+    "tests/nom_unlock_v1.json": "b3b79711be9821a966919547b882d1aa2a176b84e6a5293a10fcac3f22e0212c",
+    "tests/nonce_journal.rs": "a5e36ed5b286c1c3a11fdcf8e13c2297c07441690b0d12263695d9e7ef4393d0",
+    "tests/support/process.rs": "4af76819ce8c3de248925c5c820e3cd3659dad10f545daf6f0befd1f12134652",
+    "tests/taproot.rs": "7d988326695d8937809732b188647b56dcbef0f1d216c6385d3e43da9184e17b",
+    "tests/v1.json": "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571",
+    "tests/v1.rs": "3c519590e7497a88dd03fcc88caf4a38358e4a59c0e51fe487342b3f5c04aef7",
+    "tests/verify_worker.rs": "4649a57e9494da7b35ddcd5bfd234a8962cb66e0f5178da13f127283f18f3f19",
+    "wasm/Cargo.toml": "006d1e4fafd043681f115e8ad5e34b674fd5f922e3bc9389f5a41f8a3c1286f3",
+    "wasm/src/lib.rs": "f9e08341907c04c875dd5e1129fac87f33cf658c60eaf8e58d5e572a30d5f219",
+    "wasm/tests/cases.mjs": "21aab896d7507be09cc4b6064d3704684448bf9ecb0d84715f1d16d1e4f876bd",
+    "wasm/tests/console-parity.mjs": "c40326914f0b0d863437d095479f372a1a10deea07a16c5fa41a3cdc12f58e71",
+    "wasm/tests/smoke.mjs": "ad5dd2848dcf0638c9e9f3589bcf66b1f04c1193e53a36d3553c3be1fc6c8437",
+    "wasm/tests/webkit.html": "b84a26ee1d0807238f957079c065d738dad624b7346add5a70a8ea0d7fe6ccf6",
+    "wasm/tests/webkit.m": "4aec32f72bca95362d4dcbc205abfbb83fd11207943d7a73483ccac8bbdb5923",
+    "wasm/tests/webkit.mjs": "d7ba3588dd0506eb3fda2412817b3938358ab5887921c2533b5686bfd2eb930e",
+    "worker/main.rs": "fd6cec7937ed1815943b799dc75a9459513f7528876ce8c3c8dc7cb17b386752"
+  },
+  "wasm_bindgen": "wasm-bindgen 0.2.130",
+  "wasm_bindgen_sha256": "8d56b577cb7f45f067a7c072a4c4f08ce894dd0e2d8f6a558dc1f7f0e7d875d2",
+  "wasm_lock_sha256": "49caf4198b2a4ed57f8e8abcdf38942b36db0289a0a252d156959a75116d38b4"
+}
