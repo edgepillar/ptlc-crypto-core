@@ -128,6 +128,11 @@ The [NoM original ABI record](evidence/nom-original-native-abi.json) covers
 12 accepted originals and 46 refusals per caller on macOS ARM64, alongside
 both existing ABI corpora.
 
+The [zero-amount recovery requalification](evidence/nom-zero-amount-consumers.json)
+binds the rebuilt native and browser artifacts to the same core revision.
+C, Go, Dart, Node and WebKit passed the NoM original checks. The public C
+header and generated TypeScript declarations match their prior digests.
+
 ### Native verification worker
 
 The optional `ptlc-verify-worker` binary handles one public verification
