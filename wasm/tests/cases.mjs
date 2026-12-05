@@ -16,21 +16,23 @@ function context(row) {
   return [row.public_key, row.adaptor_point, row.message].map(decode);
 }
 
+const cleared = view => view.every(byte => byte === 0);
+const equal = (left, right) => left.length === right.length &&
+  left.every((byte, index) => byte === right[index]);
+
+function refuse(operation, expected) {
+  let message;
+  try {
+    operation();
+  } catch (error) {
+    message = error.message;
+  }
+  require(message === expected, expected);
+}
+
 export function exerciseSigning({ preSignV1, verifyCompletionV1 }, v1) {
   require(v1.positive.length === 6, "signing fixture coverage");
-  const cleared = view => view.every(byte => byte === 0);
-  const equal = (left, right) => left.length === right.length &&
-    left.every((byte, index) => byte === right[index]);
   const signingContext = row => [row.adaptor_point, row.message, row.auxiliary].map(decode);
-  const refuse = (operation, expected) => {
-    let message;
-    try {
-      operation();
-    } catch (error) {
-      message = error.message;
-    }
-    require(message === expected, expected);
-  };
 
   for (const row of v1.positive) {
     const padded = new Uint8Array(34).fill(0x5a);
@@ -79,6 +81,81 @@ export function exerciseSigning({ preSignV1, verifyCompletionV1 }, v1) {
   }
   return { pre_signatures: v1.positive.length, signing_context_refusals: contextRefusals,
     signing_scalar_and_view_refusals: 3, shared_buffer_refusals: sharedBufferRefusals };
+}
+
+export function exerciseWitness({ completeV1, extractV1 }, v1) {
+  require(v1.positive.length === 6, "witness fixture coverage");
+  for (const row of v1.positive) {
+    const args = [decode(row.wire), ...context(row)];
+    const expectedWitness = decode(row.adaptor_scalar);
+    const padded = new Uint8Array(34).fill(0x5a);
+    const witness = padded.subarray(1, 33);
+    witness.set(expectedWitness);
+    const signature = completeV1(...args, witness);
+    require(signature instanceof Uint8Array && equal(signature, decode(row.completed_signature)),
+      row.id + " produced completion");
+    require(cleared(witness) && padded[0] === 0x5a && padded[33] === 0x5a,
+      row.id + " witness view wipe");
+    const extracted = extractV1(...args, signature);
+    require(extracted instanceof Uint8Array && equal(extracted, expectedWitness),
+      row.id + " extracted witness");
+    extracted.fill(0);
+  }
+
+  const even = v1.positive.find(row => row.id === "adaptor-parity-even");
+  const odd = v1.positive.find(row => row.id === "adaptor-parity-odd");
+  require(even.public_key === odd.public_key && even.message === odd.message,
+    "witness refusal fixture context");
+  require(even.adaptor_scalar !== odd.adaptor_scalar, "different witness fixture");
+  const [key, point, message] = context(even);
+  const wire = decode(even.wire);
+  const args = [wire, key, point, message];
+  const invalidDigest = message.slice();
+  invalidDigest[0] ^= 1;
+  const invalidWire = wire.slice();
+  invalidWire[0] = 4;
+  const witness = () => decode(even.adaptor_scalar);
+  const invalidWitness = decode(v1.negative.find(row => row.id === "zero-witness").value);
+  const invalidCompletions = [
+    [[invalidWire, key, point, message], witness(), "invalid point encoding"],
+    [[wire, key, point, invalidDigest], witness(), "pre-signature verification failed"],
+    [args, decode(odd.adaptor_scalar), "witness does not match the adaptor point"],
+    [args, invalidWitness, "invalid scalar encoding"],
+  ];
+  for (const [input, secret, error] of invalidCompletions) {
+    refuse(() => completeV1(...input, secret), error);
+    require(cleared(secret), "refused completion witness wipe");
+  }
+  const shortWitness = new Uint8Array(31).fill(0x5a);
+  refuse(() => completeV1(...args, shortWitness), "unexpected byte length");
+  require(shortWitness.every(byte => byte === 0x5a), "wrong-length witness view");
+  refuse(() => completeV1(...args, Array.from(witness())), "expected a Uint8Array witness");
+
+  const signature = decode(even.completed_signature);
+  const tampered = signature.slice();
+  tampered[63] ^= 1;
+  const invalidExtractions = [
+    [args, decode(odd.completed_signature), "completion nonce does not match the pre-signature"],
+    [args, tampered, "completed signature verification failed"],
+    [[wire, key, point, invalidDigest], signature, "pre-signature verification failed"],
+    [[invalidWire, key, point, message], signature, "invalid point encoding"],
+    [args, signature.subarray(1), "unexpected byte length"],
+  ];
+  for (const [input, completed, error] of invalidExtractions) {
+    refuse(() => extractV1(...input, completed), error);
+  }
+
+  let sharedWitnessRefusals = 0;
+  if (typeof SharedArrayBuffer === "function") {
+    const secret = new Uint8Array(new SharedArrayBuffer(32));
+    secret.set(witness());
+    refuse(() => completeV1(...args, secret), "expected an unshared witness buffer");
+    require(equal(secret, witness()), "shared witness view");
+    sharedWitnessRefusals = 1;
+  }
+  return { completed_signatures: v1.positive.length, extracted_witnesses: v1.positive.length,
+    witness_completion_refusals: invalidCompletions.length + 2,
+    witness_extraction_refusals: invalidExtractions.length, shared_witness_refusals: sharedWitnessRefusals };
 }
 
 export function exercise({ verifyV1, importMuSig2, verifyCompletionV1 }, v1, legacy) {

@@ -3,34 +3,35 @@
 
 use js_sys::{Array, ArrayBuffer, Reflect, Uint8Array};
 use ptlc_crypto_core::{
-    AdaptorPoint, PRESIGNATURE_BYTES, PreSignature, SIGNATURE_BYTES, VerificationKey,
+    AdaptorPoint, CompletionSecret, Error, PRESIGNATURE_BYTES, PreSignature, SIGNATURE_BYTES,
+    VerificationKey,
     musig2_compat::import_legacy,
     nom_original::{MAX_ORIGINAL_BYTES, verify_original_send}, nom_unlock::FixedUnlock,
     signing::{SigningError, SigningKey},
 };
 use wasm_bindgen::{JsCast, JsError, JsValue, prelude::wasm_bindgen};
+use zeroize::Zeroizing;
 
 const BYTE_LENGTH: &str = "unexpected byte length";
 const BYTE_VALUE: &str = "invalid byte value";
 
-fn consume_signing_key(input: &Uint8Array) -> Result<SigningKey, &'static str> {
+fn consume_secret(input: &Uint8Array, bytes: &mut [u8; 32], label: &str) -> Result<(), JsError> {
     let value: &JsValue = input.as_ref();
     if !ArrayBuffer::is_view(value) || !value.is_instance_of::<Uint8Array>() {
-        return Err("expected a Uint8Array signing key");
+        return Err(JsError::new(&format!("expected a Uint8Array {label}")));
     }
     let buffer = input.buffer();
     let value: &JsValue = buffer.as_ref();
     if !value.is_instance_of::<ArrayBuffer>() {
-        return Err("expected an unshared signing key buffer");
+        return Err(JsError::new(&format!("expected an unshared {label} buffer")));
     }
     if input.length() != 32 {
-        return Err(BYTE_LENGTH);
+        return Err(JsError::new(BYTE_LENGTH));
     }
     let view = Uint8Array::new_with_byte_offset_and_length(&buffer, input.byte_offset(), 32);
-    let mut bytes = [0; 32];
-    view.copy_to(&mut bytes);
+    view.copy_to(bytes);
     view.fill(0, 0, 32);
-    SigningKey::from_mut_bytes(&mut bytes).map_err(|_| "invalid signing scalar")
+    Ok(())
 }
 
 /// Consume a private key view and return the 65-byte Zenon v1 pre-signature.
@@ -42,7 +43,10 @@ pub fn pre_sign_v1(
     #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] message: &Uint8Array,
     #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] auxiliary: &Uint8Array,
 ) -> Result<Vec<u8>, JsError> {
-    let key = consume_signing_key(signing_key).map_err(JsError::new)?;
+    let mut key_bytes = Zeroizing::new([0; 32]);
+    consume_secret(signing_key, &mut key_bytes, "signing key")?;
+    let key = SigningKey::from_mut_bytes(&mut key_bytes)
+        .map_err(|_| JsError::new("invalid signing scalar"))?;
     let adaptor = AdaptorPoint::from_bytes(fixed(adaptor_point).map_err(JsError::new)?)
         .map_err(|_| JsError::new("invalid point encoding"))?;
     let message = fixed(message).map_err(JsError::new)?;
@@ -68,6 +72,55 @@ fn context(
         AdaptorPoint::from_bytes(fixed(adaptor_point)?).map_err(|_| "invalid point encoding")?,
         fixed(message)?,
     ))
+}
+
+fn core_error(error: Error) -> JsError {
+    JsError::new(&error.to_string())
+}
+
+fn parse_pre_signature(wire: &Uint8Array) -> Result<PreSignature, JsError> {
+    let wire = fixed::<PRESIGNATURE_BYTES>(wire).map_err(JsError::new)?;
+    PreSignature::from_bytes(&wire).map_err(core_error)
+}
+
+/// Verify the v1 context and complete its pre-signature with a consumed witness.
+/// The caller's witness view is cleared before checking the public arguments.
+#[wasm_bindgen(js_name = completeV1)]
+pub fn complete_v1(
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] wire: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] public_key: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] adaptor_point: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] message: &Uint8Array,
+    witness: &Uint8Array,
+) -> Result<Vec<u8>, JsError> {
+    let mut bytes = Zeroizing::new([0; 32]);
+    consume_secret(witness, &mut bytes, "witness")?;
+    let witness = CompletionSecret::from_mut_bytes(&mut bytes).map_err(core_error)?;
+    let pre = parse_pre_signature(wire)?;
+    let (key, point, digest) = context(public_key, adaptor_point, message).map_err(JsError::new)?;
+    let verified = pre.verify(&key, &point, &digest).map_err(core_error)?;
+    verified
+        .complete(&witness)
+        .map(|bytes| bytes.to_vec())
+        .map_err(core_error)
+}
+
+/// Extract the witness from a valid BIP340 completion of a verified v1 pre-signature.
+/// The returned JavaScript array is under the caller's custody.
+#[wasm_bindgen(js_name = extractV1)]
+pub fn extract_v1(
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] wire: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] public_key: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] adaptor_point: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] message: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] signature: &Uint8Array,
+) -> Result<Uint8Array, JsError> {
+    let pre = parse_pre_signature(wire)?;
+    let (key, point, digest) = context(public_key, adaptor_point, message).map_err(JsError::new)?;
+    let signature = fixed::<SIGNATURE_BYTES>(signature).map_err(JsError::new)?;
+    let verified = pre.verify(&key, &point, &digest).map_err(core_error)?;
+    let witness = Zeroizing::new(verified.extract(&signature).map_err(core_error)?);
+    Ok(Uint8Array::from(witness.as_slice()))
 }
 
 /// Return true for a canonical pre-signature verified in the given context.

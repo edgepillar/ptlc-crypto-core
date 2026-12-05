@@ -452,7 +452,17 @@ or a refused public context. The auxiliary input is 32 bytes and is
 supplied by the caller. Backups and other copies of key bytes remain
 under the caller's custody.
 
-The signing probe uses all six public synthetic v1 vectors.
+`completeV1(wire, publicKey, adaptorPoint, message, witness)` returns the
+64-byte BIP340 signature after verifying the pre-signature and its context.
+It consumes and clears a dedicated unshared 32-byte witness view before
+checking the other inputs. `extractV1(wire, publicKey, adaptorPoint, message,
+signature)` verifies the exact nonce and signature before returning the
+32-byte witness. Both functions throw on refused inputs. The caller owns the
+extracted view and clears it after use. Chain provenance and the policy for
+acting on the witness remain with the caller.
+
+The signing probe checks pre-signing, completion and extraction against all
+six public synthetic v1 vectors.
 
 ```sh
 node wasm/tests/signing.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm tests/v1.json

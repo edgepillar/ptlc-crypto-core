@@ -55,6 +55,7 @@ static NSString *const PageURL = @"ptlc-check://fixture/index.html";
         ![message.name isEqualToString:@"result"]) return;
     NSDictionary *body = [message.body isKindOfClass:NSDictionary.class] ? message.body : @{};
     id sharedBufferRefusals = body[@"shared_buffer_refusals"];
+    id sharedWitnessRefusals = body[@"shared_witness_refusals"];
     if ([body[@"status"] isEqual:@"PASS"] && [body[@"core_v1_rows"] isEqual:@6] &&
         [body[@"musig2_aggregate_pairs"] isEqual:@2] && [body[@"refusal_checks"] isEqual:@20] &&
         [body[@"completion_rows"] isEqual:@8] && [body[@"completion_refusals"] isEqual:@20] &&
@@ -64,7 +65,10 @@ static NSString *const PageURL = @"ptlc-check://fixture/index.html";
         [body[@"nom_original_rows"] isEqual:@12] && [body[@"nom_original_refusals"] isEqual:@46] &&
         [body[@"pre_signatures"] isEqual:@6] && [body[@"signing_context_refusals"] isEqual:@3] &&
         [body[@"signing_scalar_and_view_refusals"] isEqual:@3] &&
-        ([sharedBufferRefusals isEqual:@0] || [sharedBufferRefusals isEqual:@1])) {
+        [body[@"completed_signatures"] isEqual:@6] && [body[@"extracted_witnesses"] isEqual:@6] &&
+        [body[@"witness_completion_refusals"] isEqual:@6] && [body[@"witness_extraction_refusals"] isEqual:@5] &&
+        ([sharedBufferRefusals isEqual:@0] || [sharedBufferRefusals isEqual:@1]) &&
+        ([sharedWitnessRefusals isEqual:@0] || [sharedWitnessRefusals isEqual:@1])) {
         self.result = @{@"status": @"PASS", @"core_v1_rows": @6,
             @"musig2_aggregate_pairs": @2, @"refusal_checks": @20,
             @"completion_rows": @8, @"completion_refusals": @20,
@@ -73,10 +77,14 @@ static NSString *const PageURL = @"ptlc-check://fixture/index.html";
             @"byte_value_refusals": @33,
             @"nom_original_rows": @12, @"nom_original_refusals": @46,
             @"pre_signatures": @6, @"signing_context_refusals": @3, @"signing_scalar_and_view_refusals": @3,
-            @"shared_buffer_refusals": sharedBufferRefusals};
+            @"shared_buffer_refusals": sharedBufferRefusals,
+            @"completed_signatures": @6, @"extracted_witnesses": @6,
+            @"witness_completion_refusals": @6, @"witness_extraction_refusals": @5,
+            @"shared_witness_refusals": sharedWitnessRefusals};
         return;
     }
-    NSArray *stages = @[@"load-module", @"load-fixtures", @"instantiate", @"verify-vectors", @"sign-vectors"];
+    NSArray *stages = @[@"load-module", @"load-fixtures", @"instantiate", @"verify-vectors", @"sign-vectors",
+        @"witness-vectors"];
     NSArray *errors = @[@"CompileError", @"LinkError", @"RuntimeError", @"SyntaxError", @"TypeError"];
     self.result = @{@"status": @"FAIL",
         @"stage": [stages containsObject:body[@"stage"] ?: @""] ? body[@"stage"] : @"unexpected-message",
