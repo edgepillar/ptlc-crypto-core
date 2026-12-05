@@ -116,7 +116,7 @@ jobs:
     env:
       CGO_ENABLED: '1'
       DART_SUPPRESS_ANALYTICS: 'true'
-      GO111MODULE: 'off'
+      GO111MODULE: 'on'
       GOPROXY: 'off'
       GOTOOLCHAIN: local
       GOWORK: 'off'
@@ -149,11 +149,11 @@ jobs:
           python3 -B ffi/tests/abi_vectors.py tests/v1.json tests/musig2_public_v1.json "$fixtures/legacy.bin"
           python3 -B ffi/tests/abi_vectors.py tests/v1.json tests/musig2_public_v1.json "$fixtures/extended.bin" --with-completions
           python3 -B ffi/tests/nom_original_vectors.py tests/nom_send_v1.json tests/nom_original_v1.json "$fixtures/nom_original.bin"
-          export CGO_LDFLAGS="'-L$library_dir' -lptlc_crypto_core_ffi '-Wl,-rpath,$library_dir'"
+          export CGO_LDFLAGS="'-L$library_dir' '-Wl,-rpath,$library_dir'"
           for driver in conformance nom_original; do
             cc -std=c11 -Wall -Wextra -Werror -I ffi/include "ffi/tests/$driver.c" \
               -L "$library_dir" -lptlc_crypto_core_ffi -Wl,-rpath,"$library_dir" -o "$fixtures/$driver-c"
-            go build -trimpath -o "$fixtures/$driver-go" "ffi/tests/$driver.go"
+            (cd ffi && go build -mod=readonly -trimpath -o "$fixtures/$driver-go" "tests/$driver.go")
           done
           for vector in legacy extended nom_original; do
             driver=conformance

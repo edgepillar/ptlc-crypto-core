@@ -1,52 +1,31 @@
-package main
+//go:build ignore
 
-/*
-#cgo CFLAGS: -I${SRCDIR}/../include
-#include "ptlc_crypto_core.h"
-*/
-import "C"
+package main
 
 import (
 	"fmt"
 	"os"
+
+	ptlc "github.com/edgepillar/ptlc-crypto-core/ffi/go"
 )
 
 func agrees(record []byte) bool {
-	var input C.ptlc_crypto_core_v1_verify_input
-	for i := range input.pre_signature {
-		input.pre_signature[i] = C.uint8_t(record[2+i])
+	input := ptlc.Verification{
+		PreSignature: [65]byte(record[2:67]),
+		PublicKey:    [32]byte(record[67:99]),
+		AdaptorPoint: [33]byte(record[99:132]),
+		Message:      [32]byte(record[132:164]),
 	}
-	for i := range input.public_key {
-		input.public_key[i] = C.uint8_t(record[67+i])
-	}
-	for i := range input.adaptor_point {
-		input.adaptor_point[i] = C.uint8_t(record[99+i])
-	}
-	for i := range input.message {
-		input.message[i] = C.uint8_t(record[132+i])
-	}
+	expected := ptlc.Status(record[1])
 	switch record[0] {
 	case 1:
-		return C.ptlc_crypto_core_v1_verify(input) == C.uint32_t(record[1])
+		return ptlc.Verify(input) == expected
 	case 2:
-		result := C.ptlc_crypto_core_v1_musig2_import(input)
-		if result.status != C.uint8_t(record[1]) {
-			return false
-		}
-		for i, value := range result.pre_signature {
-			if byte(value) != record[164+i] {
-				return false
-			}
-		}
-		return true
+		wire, status := ptlc.ImportLegacy(input)
+		return status == expected && wire == [65]byte(record[164:229])
 	case 3:
-		var completion C.ptlc_crypto_core_v1_completion_input
-		completion.verification = input
-		for i := range completion.signature {
-			completion.signature[i] = C.uint8_t(record[164+i])
-		}
 		return record[228] == 0 &&
-			C.ptlc_crypto_core_v1_verify_completion(completion) == C.uint32_t(record[1])
+			ptlc.VerifyCompletion(input, [64]byte(record[164:228])) == expected
 	default:
 		return false
 	}
@@ -62,10 +41,6 @@ func main() {
 	data, err := os.ReadFile(os.Args[1])
 	if err != nil || (len(data) != recordBytes*legacyCases && len(data) != recordBytes*extendedCases) {
 		panic("invalid conformance fixture")
-	}
-	if C.sizeof_ptlc_crypto_core_v1_verify_input != 162 || C.sizeof_ptlc_crypto_core_v1_import_result != 66 ||
-		C.sizeof_ptlc_crypto_core_v1_completion_input != 226 {
-		panic("C ABI layout mismatch")
 	}
 	cases := len(data) / recordBytes
 	for index := 0; index < cases; index++ {

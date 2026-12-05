@@ -108,8 +108,8 @@ ffi_lib_dir="$PWD/ffi/target/release"
 cc -I ffi/include ffi/tests/conformance.c -L "$ffi_lib_dir" \
   -lptlc_crypto_core_ffi -Wl,-rpath,"$ffi_lib_dir" -o ffi/target/abi-c
 ffi/target/abi-c ffi/target/abi-cases.bin
-CGO_LDFLAGS="'-L$ffi_lib_dir' -lptlc_crypto_core_ffi '-Wl,-rpath,$ffi_lib_dir'" \
-  GO111MODULE=off GOPROXY=off GOTOOLCHAIN=local go run ffi/tests/conformance.go ffi/target/abi-cases.bin
+(cd ffi && CGO_LDFLAGS="'-L$ffi_lib_dir' '-Wl,-rpath,$ffi_lib_dir'" \
+  GOPROXY=off GOTOOLCHAIN=local go run -mod=readonly tests/conformance.go target/abi-cases.bin)
 dart ffi/tests/conformance.dart "$ffi_lib_dir/libptlc_crypto_core_ffi.dylib" ffi/target/abi-cases.bin
 ```
 
@@ -142,8 +142,8 @@ python3 -B ffi/tests/nom_original_vectors.py tests/nom_send_v1.json tests/nom_or
 cc -I ffi/include ffi/tests/nom_original.c -L "$ffi_lib_dir" \
   -lptlc_crypto_core_ffi -Wl,-rpath,"$ffi_lib_dir" -o ffi/target/nom-original-c
 ffi/target/nom-original-c ffi/target/nom-original-cases.bin
-CGO_LDFLAGS="'-L$ffi_lib_dir' -lptlc_crypto_core_ffi '-Wl,-rpath,$ffi_lib_dir'" \
-  GO111MODULE=off GOPROXY=off GOTOOLCHAIN=local go run ffi/tests/nom_original.go ffi/target/nom-original-cases.bin
+(cd ffi && CGO_LDFLAGS="'-L$ffi_lib_dir' '-Wl,-rpath,$ffi_lib_dir'" \
+  GOPROXY=off GOTOOLCHAIN=local go run -mod=readonly tests/nom_original.go target/nom-original-cases.bin)
 dart ffi/tests/nom_original.dart "$ffi_lib_dir/libptlc_crypto_core_ffi.dylib" ffi/target/nom-original-cases.bin
 ```
 
@@ -154,6 +154,23 @@ original length bounds.
 The [NoM original ABI record](evidence/nom-original-native-abi.json) covers
 12 accepted originals and 46 refusals per caller on macOS ARM64, alongside
 both existing ABI corpora.
+
+Applications can import the Go package as
+`github.com/edgepillar/ptlc-crypto-core/ffi/go`, with `ffi` as the module
+root. Enable cgo and link the matching native library using the search
+path for the target platform. Supply fixed byte arrays in `Verification`.
+`Verify`, `VerifyCompletion` and `ImportLegacy` return the C ABI status.
+`VerifyNoMUnlockOriginal` takes the selected public terms and the
+serialized original separately.
+
+For Dart, use a path dependency on `ffi/dart` and import
+`package:ptlc_crypto_core/ptlc_crypto_core.dart`. Open the matching
+native library with `DynamicLibrary.open` and pass it to `PtlcVerifier`.
+Its methods accept `Uint8List` values and check fixed field widths before
+calling the ABI. Supply the NoM chain ID as eight big-endian bytes.
+Both clients reject empty and oversized originals before copying them
+to the native request. The conformance drivers above use these clients
+against the same corpus as the direct C driver.
 
 The same fixture drivers compile as strict C11 and C++20. For C++,
 pass `-x c++ -std=c++20 -pedantic-errors` to `clang++` and use the

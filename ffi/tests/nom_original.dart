@@ -2,12 +2,24 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
-final class NomOriginalInput extends Struct {
-  @Array(256)
-  external Array<Uint8> contextAndLength;
+import '../dart/lib/ptlc_crypto_core.dart';
 
-  @Array(8192)
-  external Array<Uint8> original;
+bool verifyOriginal(PtlcVerifier verifier, Uint8List frame) {
+  final selection = NoMUnlockSelection(
+    originalDigest: Uint8List.sublistView(frame, 0, 32),
+    blockHash: Uint8List.sublistView(frame, 32, 64),
+    chainIdBigEndian: Uint8List.sublistView(frame, 64, 72),
+    entryId: Uint8List.sublistView(frame, 72, 104),
+    recipient: Uint8List.sublistView(frame, 104, 124),
+    preSignature: Uint8List.sublistView(frame, 124, 189),
+    entryKey: Uint8List.sublistView(frame, 189, 221),
+    adaptorPoint: Uint8List.sublistView(frame, 221, 254),
+  );
+  final length = ByteData.sublistView(frame).getUint16(254);
+  final original = length > maxOriginalBytes
+      ? Uint8List(maxOriginalBytes + 1)
+      : Uint8List.sublistView(frame, 256, 256 + length);
+  return verifier.verifyNoMUnlockOriginal(selection, original);
 }
 
 void main(List<String> args) {
@@ -18,20 +30,16 @@ void main(List<String> args) {
   const recordBytes = 1 + inputBytes;
   const cases = 58;
   final data = File(args[1]).readAsBytesSync();
-  if (data.length != cases * recordBytes || sizeOf<NomOriginalInput>() != inputBytes) {
-    throw StateError('Invalid NoM original fixture or C layout');
+  if (data.length != cases * recordBytes) {
+    throw StateError('Invalid NoM original fixture size');
   }
-  final verify = DynamicLibrary.open(args[0]).lookupFunction<
-      Uint8 Function(NomOriginalInput),
-      int Function(NomOriginalInput)>('ptlc_crypto_core_v1_verify_nom_unlock_original');
+  final verifier = PtlcVerifier(DynamicLibrary.open(args[0]));
   var accepted = 0;
   for (var index = 0; index < cases; index++) {
     final start = index * recordBytes;
-    final input = Struct.create<NomOriginalInput>(
-      Uint8List.sublistView(data, start + 1, start + recordBytes),
-    );
+    final input = Uint8List.sublistView(data, start + 1, start + recordBytes);
     final expected = data[start];
-    if (expected > 1 || verify(input) != expected) {
+    if (expected > 1 || verifyOriginal(verifier, input) != (expected == 1)) {
       throw StateError('Dart FFI NoM original case $index failed');
     }
     accepted += expected;

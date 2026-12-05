@@ -1,16 +1,32 @@
+//go:build ignore
+
 package main
 
-/*
-#cgo CFLAGS: -I${SRCDIR}/../include
-#include "ptlc_crypto_core.h"
-*/
-import "C"
-
 import (
+	"encoding/binary"
 	"fmt"
 	"os"
-	"unsafe"
+
+	ptlc "github.com/edgepillar/ptlc-crypto-core/ffi/go"
 )
+
+func verifyOriginal(frame []byte) bool {
+	selection := ptlc.NoMUnlockSelection{
+		OriginalDigest: [32]byte(frame[0:32]),
+		BlockHash:      [32]byte(frame[32:64]),
+		ChainID:        binary.BigEndian.Uint64(frame[64:72]),
+		EntryID:        [32]byte(frame[72:104]),
+		Recipient:      [20]byte(frame[104:124]),
+		PreSignature:   [65]byte(frame[124:189]),
+		EntryKey:       [32]byte(frame[189:221]),
+		AdaptorPoint:   [33]byte(frame[221:254]),
+	}
+	length := int(binary.BigEndian.Uint16(frame[254:256]))
+	if length > ptlc.MaxOriginalBytes {
+		return ptlc.VerifyNoMUnlockOriginal(selection, make([]byte, ptlc.MaxOriginalBytes+1))
+	}
+	return ptlc.VerifyNoMUnlockOriginal(selection, frame[256:256+length])
+}
 
 func main() {
 	const inputBytes = 8448
@@ -20,17 +36,13 @@ func main() {
 		panic("expected one NoM original fixture")
 	}
 	data, err := os.ReadFile(os.Args[1])
-	var input C.ptlc_crypto_core_v1_nom_unlock_original_input
-	if err != nil || len(data) != recordBytes*cases || unsafe.Sizeof(input) != inputBytes ||
-		unsafe.Offsetof(input.original) != 256 || unsafe.Offsetof(input.original_length_be) != 254 {
-		panic("invalid NoM original fixture or C layout")
+	if err != nil || len(data) != recordBytes*cases {
+		panic("invalid NoM original fixture")
 	}
 	accepted := 0
 	for index := 0; index < cases; index++ {
 		record := data[index*recordBytes : (index+1)*recordBytes]
-		// The C layout contains only byte arrays, with no pointers or padding.
-		copy(unsafe.Slice((*byte)(unsafe.Pointer(&input)), inputBytes), record[1:])
-		if record[0] > 1 || byte(C.ptlc_crypto_core_v1_verify_nom_unlock_original(input)) != record[0] {
+		if record[0] > 1 || verifyOriginal(record[1:]) != (record[0] == 1) {
 			panic(fmt.Sprintf("Go cgo NoM original case %d failed", index))
 		}
 		accepted += int(record[0])
