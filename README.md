@@ -134,6 +134,13 @@ same sources, library and fixtures shown above. The
 [C and C++ ABI record](evidence/c-and-cxx-abi-conformance.json) binds
 both callers to the retained macOS ARM64 library and all three corpora.
 
+The [Linux ARM64 guest runner](ffi/tests/linux-arm64-guest.sh) uses an
+isolated musl guest with pinned Cargo dependencies and the same fixture
+corpora. It builds the shared library offline. To select a single caller,
+pass `c11` or `c++20`. The C++ driver compiles as C++20 and links through
+the C ABI with exceptions and RTTI disabled.
+[Linux ARM64 ABI verification](evidence/linux-arm64-c-and-cxx-abi-conformance.json).
+
 The [zero-amount recovery requalification](evidence/nom-zero-amount-consumers.json)
 binds the rebuilt native and browser artifacts to the same core revision.
 C, Go, Dart, Node and WebKit passed the NoM original checks. The public C
