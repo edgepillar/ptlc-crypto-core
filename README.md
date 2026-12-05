@@ -49,6 +49,10 @@ Verification returns the existing `PTLC_V1` status. Import returns a 66-byte
 result with the status followed by the canonical v1 pre-signature on success
 or 65 zero bytes on refusal. The Rust bindings declare the ABI symbols with
 `unsafe(no_mangle)` and pass no pointers across the boundary.
+The C export macro confines the lint exception to the symbol attribute and
+forbids unsafe Rust in the exported bodies. The WASM binding crate forbids
+unsafe Rust in its source.
+[Native and browser binding verification](evidence/binding-unsafe-lint-qualification.json).
 
 `ptlc_crypto_core_v1_verify_completion` takes the same verification request
 followed by the 64-byte public BIP340 signature in a 226-byte value. It

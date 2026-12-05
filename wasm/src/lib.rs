@@ -1,4 +1,5 @@
 //! Public-data browser bindings for PTLC pre-signatures and NoM originals.
+#![forbid(unsafe_code)]
 
 use js_sys::Uint8Array;
 use ptlc_crypto_core::{

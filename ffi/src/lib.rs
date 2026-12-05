@@ -1,4 +1,5 @@
 //! Public-data C bindings for PTLC v1 verification, NoM originals and MuSig2 import.
+#![deny(unsafe_code)]
 
 use ptlc_crypto_core::{
     AdaptorPoint, Error, PRESIGNATURE_BYTES, PreSignature, SIGNATURE_BYTES, VerificationKey,
@@ -66,36 +67,50 @@ const _: () = {
     assert!(core::mem::size_of::<NomUnlockOriginalInput>() == 8448);
 };
 
-// SAFETY: This unique symbol and its C layout are specified in the public header.
-#[unsafe(no_mangle)]
-pub extern "C" fn ptlc_crypto_core_v1_verify(input: VerifyInput) -> u32 {
-    verify(&input, None)
+macro_rules! export_c {
+    (fn $name:ident($input:ident: $input_type:ty) -> $output:ty $body:block) => {
+        #[expect(unsafe_code, reason = "The C header requires this exact linker symbol")]
+        // SAFETY: The public C header specifies each unique symbol and its by-value layout.
+        #[unsafe(no_mangle)]
+        pub extern "C" fn $name($input: $input_type) -> $output {
+            {
+                #![forbid(unsafe_code)]
+                $body
+            }
+        }
+    };
 }
 
-// SAFETY: This unique symbol and its C layout are specified in the public header.
-#[unsafe(no_mangle)]
-pub extern "C" fn ptlc_crypto_core_v1_verify_completion(input: CompletionInput) -> u32 {
-    verify(&input.verification, Some(&input.signature))
+export_c! {
+    fn ptlc_crypto_core_v1_verify(input: VerifyInput) -> u32 {
+        verify(&input, None)
+    }
 }
 
-// SAFETY: This unique symbol and its C layout are specified in the public header.
-#[unsafe(no_mangle)]
-pub extern "C" fn ptlc_crypto_core_v1_verify_nom_unlock_original(input: NomUnlockOriginalInput) -> u8 {
-    let length = usize::from(u16::from_be_bytes(input.original_length_be));
-    let Some(original) = input.original.get(..length) else {
-        return 0;
-    };
-    let (Ok(unlock), Ok(pre), Ok(key), Ok(adaptor)) = (
-        FixedUnlock::new(u64::from_be_bytes(input.chain_id_be), input.entry_id, input.recipient),
-        PreSignature::from_bytes(&input.pre_signature),
-        VerificationKey::from_bytes(input.entry_key),
-        AdaptorPoint::from_bytes(input.adaptor_point),
-    ) else {
-        return 0;
-    };
-    let valid = verify_original_send(original, &input.original_digest, &input.block_hash)
-        .is_ok_and(|send| unlock.verify_original_completion(&key, &adaptor, &pre, &send).is_ok());
-    u8::from(valid)
+export_c! {
+    fn ptlc_crypto_core_v1_verify_completion(input: CompletionInput) -> u32 {
+        verify(&input.verification, Some(&input.signature))
+    }
+}
+
+export_c! {
+    fn ptlc_crypto_core_v1_verify_nom_unlock_original(input: NomUnlockOriginalInput) -> u8 {
+        let length = usize::from(u16::from_be_bytes(input.original_length_be));
+        let Some(original) = input.original.get(..length) else {
+            return 0;
+        };
+        let (Ok(unlock), Ok(pre), Ok(key), Ok(adaptor)) = (
+            FixedUnlock::new(u64::from_be_bytes(input.chain_id_be), input.entry_id, input.recipient),
+            PreSignature::from_bytes(&input.pre_signature),
+            VerificationKey::from_bytes(input.entry_key),
+            AdaptorPoint::from_bytes(input.adaptor_point),
+        ) else {
+            return 0;
+        };
+        let valid = verify_original_send(original, &input.original_digest, &input.block_hash)
+            .is_ok_and(|send| unlock.verify_original_completion(&key, &adaptor, &pre, &send).is_ok());
+        u8::from(valid)
+    }
 }
 
 fn verify(input: &VerifyInput, signature: Option<&[u8; SIGNATURE_BYTES]>) -> u32 {
@@ -115,16 +130,16 @@ fn verify(input: &VerifyInput, signature: Option<&[u8; SIGNATURE_BYTES]>) -> u32
     }
 }
 
-// SAFETY: This unique symbol and its C layout are specified in the public header.
-#[unsafe(no_mangle)]
-pub extern "C" fn ptlc_crypto_core_v1_musig2_import(input: VerifyInput) -> ImportResult {
-    let imported = input.context().and_then(|(key, point)| {
-        import_legacy(&input.pre_signature, &key, &point, &input.message)
-    });
-    let (status, pre_signature) = match imported {
-        Ok(pre) => (VALID, pre.to_bytes()),
-        Err(Error::Length | Error::Point | Error::Scalar) => (INVALID_ENCODING, [0; PRESIGNATURE_BYTES]),
-        Err(_) => (INVALID_PRESIGNATURE, [0; PRESIGNATURE_BYTES]),
-    };
-    ImportResult { status: status as u8, pre_signature }
+export_c! {
+    fn ptlc_crypto_core_v1_musig2_import(input: VerifyInput) -> ImportResult {
+        let imported = input.context().and_then(|(key, point)| {
+            import_legacy(&input.pre_signature, &key, &point, &input.message)
+        });
+        let (status, pre_signature) = match imported {
+            Ok(pre) => (VALID, pre.to_bytes()),
+            Err(Error::Length | Error::Point | Error::Scalar) => (INVALID_ENCODING, [0; PRESIGNATURE_BYTES]),
+            Err(_) => (INVALID_PRESIGNATURE, [0; PRESIGNATURE_BYTES]),
+        };
+        ImportResult { status: status as u8, pre_signature }
+    }
 }
