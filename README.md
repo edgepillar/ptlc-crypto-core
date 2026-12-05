@@ -128,6 +128,12 @@ The [NoM original ABI record](evidence/nom-original-native-abi.json) covers
 12 accepted originals and 46 refusals per caller on macOS ARM64, alongside
 both existing ABI corpora.
 
+The same fixture drivers compile as strict C11 and C++20. For C++,
+pass `-x c++ -std=c++20 -pedantic-errors` to `clang++` and use the
+same sources, library and fixtures shown above. The
+[C and C++ ABI record](evidence/c-and-cxx-abi-conformance.json) binds
+both callers to the retained macOS ARM64 library and all three corpora.
+
 The [zero-amount recovery requalification](evidence/nom-zero-amount-consumers.json)
 binds the rebuilt native and browser artifacts to the same core revision.
 C, Go, Dart, Node and WebKit passed the NoM original checks. The public C

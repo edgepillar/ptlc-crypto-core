@@ -1,4 +1,5 @@
 #include "ptlc_crypto_core.h"
+#include "layout_assert.h"
 
 #include <stddef.h>
 #include <stdio.h>
@@ -8,11 +9,11 @@ typedef struct {
     ptlc_crypto_core_v1_nom_unlock_original_input input;
 } test_case;
 
-_Static_assert(offsetof(ptlc_crypto_core_v1_nom_unlock_original_input, original_length_be) == 254,
+PTLC_LAYOUT_ASSERT(offsetof(ptlc_crypto_core_v1_nom_unlock_original_input, original_length_be) == 254,
     "unexpected length offset");
-_Static_assert(offsetof(ptlc_crypto_core_v1_nom_unlock_original_input, original) == 256,
+PTLC_LAYOUT_ASSERT(offsetof(ptlc_crypto_core_v1_nom_unlock_original_input, original) == 256,
     "unexpected data offset");
-_Static_assert(sizeof(test_case) == 8449, "unexpected fixture record size");
+PTLC_LAYOUT_ASSERT(sizeof(test_case) == 8449, "unexpected fixture record size");
 
 int main(int argc, char **argv) {
     if (argc != 2) {

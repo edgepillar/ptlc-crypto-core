@@ -1,0 +1,164 @@
+{
+  "application_core": "NO_GO",
+  "base_revision": "f2df2a5832f2d3bae7f7fcd723899518e05037a5",
+  "cases_per_language": {
+    "extended": 36,
+    "legacy": 18,
+    "nom_original_accepts": 12,
+    "nom_original_refusals": 46
+  },
+  "commands": {
+    "c11-conformance-compile": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "c11-extended": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 22,
+        "sha256": "5c499ade1e771f5e01dc75754e72b18b26389e5ec64ef50edcf6f9130c8ba40c"
+      }
+    },
+    "c11-legacy": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 22,
+        "sha256": "674015090a5a4189c575e8c4c2d92875b40674b2165d8e9ae464b9317e5702e9"
+      }
+    },
+    "c11-nom-original": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 49,
+        "sha256": "8af36c1aeea68bd581c0a854a92c6f5fc109f20d1e21f09bfebef3e1400c3740"
+      }
+    },
+    "c11-nom_original-compile": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cxx20-conformance-compile": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cxx20-extended": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 22,
+        "sha256": "5c499ade1e771f5e01dc75754e72b18b26389e5ec64ef50edcf6f9130c8ba40c"
+      }
+    },
+    "cxx20-legacy": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 22,
+        "sha256": "674015090a5a4189c575e8c4c2d92875b40674b2165d8e9ae464b9317e5702e9"
+      }
+    },
+    "cxx20-nom-original": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 49,
+        "sha256": "8af36c1aeea68bd581c0a854a92c6f5fc109f20d1e21f09bfebef3e1400c3740"
+      }
+    },
+    "cxx20-nom_original-compile": {
+      "actual_exit": 0,
+      "output_complete": true,
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  },
+  "compiler_sha256": {
+    "c11": "ed6f5284033aa2aae6a58427c25ba3ab119947b40365627b24e5d51a4b70a1cd",
+    "cxx20": "ed6f5284033aa2aae6a58427c25ba3ab119947b40365627b24e5d51a4b70a1cd"
+  },
+  "ffi_corpora": {
+    "extended": {
+      "bytes": 8244,
+      "sha256": "04df65f87f5d79acca13e1017662dd584af4f7a5fd9e10359d53d0759b6cf1e4"
+    },
+    "legacy": {
+      "bytes": 4122,
+      "sha256": "bff7614373989cdf37d62923828ee880d94d4f5a382d398e95dc7975a2660759"
+    },
+    "nom-original": {
+      "bytes": 490042,
+      "sha256": "bb6a2664aec4d4275471cf9df611bff09316d09a92fde9e6be1380659c9c21a5"
+    }
+  },
+  "library": {
+    "bytes": 517696,
+    "sha256": "91c0f541dfeb970b9483788bd5d44bd922fbd191785791c9a983d98739ffe748"
+  },
+  "library_qualification_sha256": "3fa20c99d5793bcaad102157dcd82f21792c220e439b1b61edcbb47bf9756de5",
+  "native_subject_revision": "6a207bed000cbfcd748e59143b4b09e515a78d93",
+  "schema": "ptlc-crypto-core-c-and-cxx-abi-conformance-v1",
+  "scope": "strict_c11_and_cxx20_callers_of_retained_macos_arm64_library",
+  "source_sha256": {
+    "ffi/include/ptlc_crypto_core.h": "c8a51e65a3ed8adad7dd582ac0ce021591160eef3201b6e4cbcef591c4bf8f78",
+    "ffi/tests/conformance.c": "8dadf050540e2d6eedb955d5a1325f8bb6a46b391798f9b1af7c6aa474259b28",
+    "ffi/tests/layout_assert.h": "ccbbf298c539e6c0dccc14e8c8043f165b300cf151034dac88079d2246f4e06f",
+    "ffi/tests/nom_original.c": "3fd0535a19017178bdd0737493be182c67b76f0d5173c4c4af1fc2399154dcc1"
+  }
+}

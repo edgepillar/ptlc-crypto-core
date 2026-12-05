@@ -1,4 +1,5 @@
 #include "ptlc_crypto_core.h"
+#include "layout_assert.h"
 
 #include <stddef.h>
 #include <stdio.h>
@@ -11,12 +12,12 @@ typedef struct {
     uint8_t payload[65];
 } test_case;
 
-_Static_assert(sizeof(ptlc_crypto_core_v1_verify_input) == 162, "unexpected input size");
-_Static_assert(sizeof(ptlc_crypto_core_v1_completion_input) == 226, "unexpected completion size");
-_Static_assert(offsetof(ptlc_crypto_core_v1_completion_input, signature) == 162, "unexpected signature offset");
-_Static_assert(sizeof(ptlc_crypto_core_v1_import_result) == 66, "unexpected result size");
-_Static_assert(offsetof(ptlc_crypto_core_v1_import_result, pre_signature) == 1, "unexpected result offset");
-_Static_assert(sizeof(test_case) == 229, "unexpected fixture record size");
+PTLC_LAYOUT_ASSERT(sizeof(ptlc_crypto_core_v1_verify_input) == 162, "unexpected input size");
+PTLC_LAYOUT_ASSERT(sizeof(ptlc_crypto_core_v1_completion_input) == 226, "unexpected completion size");
+PTLC_LAYOUT_ASSERT(offsetof(ptlc_crypto_core_v1_completion_input, signature) == 162, "unexpected signature offset");
+PTLC_LAYOUT_ASSERT(sizeof(ptlc_crypto_core_v1_import_result) == 66, "unexpected result size");
+PTLC_LAYOUT_ASSERT(offsetof(ptlc_crypto_core_v1_import_result, pre_signature) == 1, "unexpected result offset");
+PTLC_LAYOUT_ASSERT(sizeof(test_case) == 229, "unexpected fixture record size");
 
 static int agrees(const test_case *test) {
     switch (test->operation) {
@@ -28,7 +29,7 @@ static int agrees(const test_case *test) {
                 memcmp(result.pre_signature, test->payload, sizeof(test->payload)) == 0;
         }
         case 3: {
-            ptlc_crypto_core_v1_completion_input completion = {.verification = test->input};
+            ptlc_crypto_core_v1_completion_input completion = {.verification = test->input, .signature = {0}};
             memcpy(completion.signature, test->payload, sizeof(completion.signature));
             return test->payload[64] == 0 &&
                 ptlc_crypto_core_v1_verify_completion(completion) == test->status;
