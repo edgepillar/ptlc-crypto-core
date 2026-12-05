@@ -1,0 +1,100 @@
+name: Target qualification
+
+"on":
+  pull_request:
+    branches: [main, codex/phase-1-native-core]
+  push:
+    branches: [main, codex/phase-1-native-core]
+
+permissions:
+  contents: read
+
+jobs:
+  rust-and-wasm:
+    name: Rust and WebAssembly
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - name: Fetch the toolchain and build inputs
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --target wasm32-unknown-unknown
+          cargo +1.100.0 fetch
+          cargo +1.100.0 fetch --manifest-path wasm/Cargo.toml --target wasm32-unknown-unknown
+          cargo +1.100.0 install --locked --version '=0.2.130' wasm-bindgen-cli --root "$RUNNER_TEMP/wasm-bindgen-cli"
+          sha256sum Cargo.lock wasm/Cargo.lock
+      - name: Test the Rust crate and release worker offline
+        run: |
+          cargo +1.100.0 test --locked --offline
+          cargo +1.100.0 test --locked --offline --all-features
+          cargo +1.100.0 test --locked --offline --release --features verify-worker --test verify_worker
+      - name: Verify the WebAssembly package
+        run: |
+          cargo +1.100.0 build --locked --offline --manifest-path wasm/Cargo.toml --target wasm32-unknown-unknown
+          "$RUNNER_TEMP/wasm-bindgen-cli/bin/wasm-bindgen" --target web --out-dir wasm/pkg --out-name ptlc_crypto_core \
+            wasm/target/wasm32-unknown-unknown/debug/ptlc_crypto_core_web.wasm
+          node wasm/tests/smoke.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm \
+            tests/v1.json tests/musig2_public_v1.json tests/nom_send_v1.json tests/nom_original_v1.json
+          node wasm/tests/signing.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm tests/v1.json
+
+  c-abi:
+    name: C ABI with C, Go and Dart
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: '1'
+      DART_SUPPRESS_ANALYTICS: 'true'
+      GO111MODULE: 'off'
+      GOPROXY: 'off'
+      GOTOOLCHAIN: local
+      GOWORK: 'off'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: '3.14.2'
+      - name: Fetch the toolchain and build inputs
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          cargo +1.100.0 fetch --manifest-path ffi/Cargo.toml
+          shasum -a 256 ffi/Cargo.lock
+      - name: Build the native ABI and run the three callers offline
+        run: |
+          CARGO_PROFILE_RELEASE_STRIP=none \
+            cargo +1.100.0 rustc --locked --offline --release --manifest-path ffi/Cargo.toml -- \
+              -C link-arg=-Wl,-install_name,@rpath/libptlc_crypto_core_ffi.dylib
+          library_dir="$PWD/ffi/target/release"
+          library="$library_dir/libptlc_crypto_core_ffi.dylib"
+          test "$(otool -D "$library" | tail -n 1)" = '@rpath/libptlc_crypto_core_ffi.dylib'
+          fixtures="$RUNNER_TEMP/ptlc-ffi"
+          mkdir "$fixtures"
+          python3 -B ffi/tests/abi_vectors.py tests/v1.json tests/musig2_public_v1.json "$fixtures/legacy.bin"
+          python3 -B ffi/tests/abi_vectors.py tests/v1.json tests/musig2_public_v1.json "$fixtures/extended.bin" --with-completions
+          python3 -B ffi/tests/nom_original_vectors.py tests/nom_send_v1.json tests/nom_original_v1.json "$fixtures/nom_original.bin"
+          export CGO_LDFLAGS="'-L$library_dir' -lptlc_crypto_core_ffi '-Wl,-rpath,$library_dir'"
+          for driver in conformance nom_original; do
+            cc -std=c11 -Wall -Wextra -Werror -I ffi/include "ffi/tests/$driver.c" \
+              -L "$library_dir" -lptlc_crypto_core_ffi -Wl,-rpath,"$library_dir" -o "$fixtures/$driver-c"
+            go build -trimpath -o "$fixtures/$driver-go" "ffi/tests/$driver.go"
+          done
+          for vector in legacy extended nom_original; do
+            driver=conformance
+            if [ "$vector" = nom_original ]; then
+              driver=nom_original
+            fi
+            "$fixtures/$driver-c" "$fixtures/$vector.bin"
+            "$fixtures/$driver-go" "$fixtures/$vector.bin"
+            dart "ffi/tests/$driver.dart" "$library" "$fixtures/$vector.bin"
+          done
