@@ -475,6 +475,12 @@ or a refused public context. The auxiliary input is 32 bytes and is
 supplied by the caller. Backups and other copies of key bytes remain
 under the caller's custody.
 
+`preSignV1WithKey(signingKey, adaptorPoint, message, auxiliary)` uses the
+same consuming operation and returns a `PreSignedV1` result. Use its
+`publicKey` and `preSignature` properties as the 32-byte verification
+key and 65-byte wire for the selected context. Each getter returns bytes
+owned by the caller. Call `free()` on the result after reading them.
+
 `completeV1(wire, publicKey, adaptorPoint, message, witness)` returns the
 64-byte BIP340 signature after verifying the pre-signature and its context.
 It consumes and clears a dedicated unshared 32-byte witness view before
@@ -535,8 +541,7 @@ tests. [Completion verification evidence](evidence/public-completion.json).
 The Rust Wasm verifier and the pinned PTLC Console `adaptorVerify` function
 both accepted six shared v1 vectors and the sixteen legacy Dart fixtures
 from the Console repository. The probe runs the Console's original TypeScript
-and exact registry dependencies in offline storage. Console call-site
-integration remains pending. [Console comparison evidence](evidence/console-parity.json).
+and exact registry dependencies offline. [Console comparison evidence](evidence/console-parity.json).
 
 The completion comparison uses the public fields of the same fixtures. The
 Console's existing BIP340 verifier and the current Wasm bindings accepted
@@ -558,6 +563,14 @@ wasm-bindgen JavaScript and Wasm files alongside `console-cases.mjs` and
 using the public `wire`, `public_key`, `adaptor_point`, `message` and
 `completed_signature` fields. Set Vite's `assetsInlineLimit` to zero and
 load the output in the nonpersistent WebKit result probe.
+
+A local pilot connected `preSignV1WithKey`, completion verification and
+witness extraction to the pinned Console `Secrets` view. Six synthetic
+sessions completed and recovered the expected witness in a nonpersistent
+WKWebView. Changing the selected signer, adaptor point or message refused
+completion and hid the witness in all 18 checks. Upstream adoption and
+production qualification remain open.
+[Console Secrets pilot evidence](evidence/console-secrets-wasm-pilot.json).
 
 ## License
 

@@ -43,6 +43,48 @@ pub fn pre_sign_v1(
     #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] message: &Uint8Array,
     #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] auxiliary: &Uint8Array,
 ) -> Result<Vec<u8>, JsError> {
+    let (signature, _) = pre_sign(signing_key, adaptor_point, message, auxiliary)?;
+    Ok(signature.to_bytes().to_vec())
+}
+
+/// The two public outputs of one v1 pre-signing operation.
+#[wasm_bindgen]
+pub struct PreSignedV1 {
+    public_key: [u8; 32],
+    pre_signature: [u8; PRESIGNATURE_BYTES],
+}
+
+#[wasm_bindgen]
+impl PreSignedV1 {
+    #[wasm_bindgen(getter, js_name = publicKey)]
+    pub fn public_key(&self) -> Vec<u8> {
+        self.public_key.to_vec()
+    }
+
+    #[wasm_bindgen(getter, js_name = preSignature)]
+    pub fn pre_signature(&self) -> Vec<u8> {
+        self.pre_signature.to_vec()
+    }
+}
+
+/// Consume a private key view and return the matching public key and v1 wire.
+#[wasm_bindgen(js_name = preSignV1WithKey)]
+pub fn pre_sign_v1_with_key(
+    signing_key: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] adaptor_point: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] message: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] auxiliary: &Uint8Array,
+) -> Result<PreSignedV1, JsError> {
+    let (pre_signature, public_key) = pre_sign(signing_key, adaptor_point, message, auxiliary)?;
+    Ok(PreSignedV1 { public_key: public_key.to_bytes(), pre_signature: pre_signature.to_bytes() })
+}
+
+fn pre_sign(
+    signing_key: &Uint8Array,
+    adaptor_point: &Uint8Array,
+    message: &Uint8Array,
+    auxiliary: &Uint8Array,
+) -> Result<(PreSignature, VerificationKey), JsError> {
     let mut key_bytes = Zeroizing::new([0; 32]);
     consume_secret(signing_key, &mut key_bytes, "signing key")?;
     let key = SigningKey::from_mut_bytes(&mut key_bytes)
@@ -51,15 +93,14 @@ pub fn pre_sign_v1(
         .map_err(|_| JsError::new("invalid point encoding"))?;
     let message = fixed(message).map_err(JsError::new)?;
     let auxiliary = fixed(auxiliary).map_err(JsError::new)?;
-    let signature = key.pre_sign(&adaptor, &message, &auxiliary).map_err(|error| {
+    key.pre_sign_with_key(&adaptor, &message, &auxiliary).map_err(|error| {
         JsError::new(match error {
             SigningError::SecretScalar => "invalid signing scalar",
             SigningError::ZeroNonce => "zero nonce scalar",
             SigningError::AdaptedPointAtInfinity => "adapted point at infinity",
             SigningError::ZeroPreSignature => "zero pre-signature scalar",
         })
-    })?;
-    Ok(signature.to_bytes().to_vec())
+    })
 }
 
 fn context(

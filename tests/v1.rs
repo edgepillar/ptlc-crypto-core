@@ -78,6 +78,9 @@ fn pre_signs_the_shared_v1_vectors_with_the_named_nonce_transcript() {
         assert_eq!(signed.to_bytes(), bytes::<65>(&row["wire"]), "{}", row["id"]);
         assert!(signed.verify(&key, &adaptor, &message).is_ok());
         assert!(signed.verify(&signer.verification_key(), &adaptor, &message).is_ok());
+        let (paired, public) = signer.pre_sign_with_key(&adaptor, &message, &bytes(&row["auxiliary"])).unwrap();
+        assert_eq!(paired.to_bytes(), signed.to_bytes());
+        assert_eq!(public.to_bytes(), bytes::<32>(&row["public_key"]));
     }
     let mut invalid = [0xff; 32];
     assert_eq!(SigningKey::from_mut_bytes(&mut invalid).err(), Some(SigningError::SecretScalar));

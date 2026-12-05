@@ -71,6 +71,11 @@ impl VerificationKey {
     pub fn from_bytes(bytes: [u8; 32]) -> Result<Self, Error> {
         Point::from_xonly_bytes(bytes).map(Self).ok_or(Error::Point)
     }
+
+    /// Serialize the 32-byte BIP340 x-only key.
+    pub fn to_bytes(&self) -> [u8; 32] {
+        self.0.to_xonly_bytes()
+    }
 }
 
 /// A validated finite adaptor point with its full SEC1 parity.

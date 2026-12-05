@@ -30,7 +30,7 @@ function refuse(operation, expected) {
   require(message === expected, expected);
 }
 
-export function exerciseSigning({ preSignV1, verifyCompletionV1 }, v1) {
+export function exerciseSigning({ preSignV1, preSignV1WithKey, verifyCompletionV1 }, v1) {
   require(v1.positive.length === 6, "signing fixture coverage");
   const signingContext = row => [row.adaptor_point, row.message, row.auxiliary].map(decode);
 
@@ -44,10 +44,23 @@ export function exerciseSigning({ preSignV1, verifyCompletionV1 }, v1) {
     require(verifyCompletionV1(wire, decode(row.public_key), point, message,
       decode(row.completed_signature)) === true, row.id + " completion");
     require(cleared(secret) && padded[0] === 0x5a && padded[33] === 0x5a, row.id + " key view wipe");
+    secret.set(decode(row.signing_scalar));
+    const bound = preSignV1WithKey(secret, point, message, auxiliary);
+    try {
+      require(equal(bound.publicKey, decode(row.public_key)), row.id + " bound public key");
+      require(equal(bound.preSignature, wire), row.id + " bound wire");
+      require(cleared(secret) && padded[0] === 0x5a && padded[33] === 0x5a, row.id + " bound key view wipe");
+    } finally {
+      bound.free();
+    }
   }
 
   const row = v1.positive[0];
   const inputs = signingContext(row);
+  const invalidBoundContext = decode(row.signing_scalar);
+  refuse(() => preSignV1WithKey(invalidBoundContext, inputs[0], new Uint8Array(31), inputs[2]),
+    "unexpected byte length");
+  require(cleared(invalidBoundContext), "refused bound context wipe");
   const invalid = new Uint8Array(32).fill(0xff);
   refuse(() => preSignV1(invalid, ...inputs), "invalid signing scalar");
   require(cleared(invalid), "invalid scalar wipe");
@@ -79,7 +92,8 @@ export function exerciseSigning({ preSignV1, verifyCompletionV1 }, v1) {
     require(equal(secret, decode(row.signing_scalar)), "shared key view");
     sharedBufferRefusals = 1;
   }
-  return { pre_signatures: v1.positive.length, signing_context_refusals: contextRefusals,
+  return { pre_signatures: v1.positive.length, pre_signatures_with_key: v1.positive.length,
+    pre_sign_with_key_refusals: 1, signing_context_refusals: contextRefusals,
     signing_scalar_and_view_refusals: 3, shared_buffer_refusals: sharedBufferRefusals };
 }
 

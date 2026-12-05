@@ -51,6 +51,17 @@ impl SigningKey {
         message: &[u8; 32],
         auxiliary: &[u8; 32],
     ) -> Result<PreSignature, SigningError> {
+        self.pre_sign_with_key(adaptor, message, auxiliary)
+            .map(|(signature, _)| signature)
+    }
+
+    /// Return the pre-signature and the exact verification key used for it.
+    pub fn pre_sign_with_key(
+        &self,
+        adaptor: &AdaptorPoint,
+        message: &[u8; 32],
+        auxiliary: &[u8; 32],
+    ) -> Result<(PreSignature, VerificationKey), SigningError> {
         let schnorr = Schnorr::<Sha256>::verify_only();
         let (secret, public) = schnorr.new_keypair(self.scalar()).as_tuple();
         let auxiliary_hash = Zeroizing::new(tagged(b"BIP0340/aux", &[auxiliary]));
@@ -66,11 +77,12 @@ impl SigningKey {
         nonce.conditional_negate(needs_negation);
         let challenge = schnorr.challenge(&point, &public, Message::raw(message));
         let pre = s!(nonce + challenge * secret).non_zero().ok_or(SigningError::ZeroPreSignature)?;
-        Ok(PreSignature(EncryptedSignature {
+        let signature = PreSignature(EncryptedSignature {
             R: point,
             s_hat: pre.public().mark_zero(),
             needs_negation,
-        }))
+        });
+        Ok((signature, VerificationKey(public)))
     }
 }
 
