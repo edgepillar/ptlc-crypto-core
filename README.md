@@ -480,7 +480,8 @@ Hosted qualification passes the exact Node-tested JavaScript and WASM files
 to a separate macOS WKWebView job. The second job checks the source revision
 and the SHA-256 manifest before running the same fixtures in its
 nonpersistent browser. The workflow retains the package manifest and the
-WKWebView result as run artifacts.
+WKWebView result as run artifacts. The build maps runner paths to relative
+names and checks both package files for local path prefixes before upload.
 
 `verifyNoMUnlockOriginalV1(original, originalDigest, blockHash, chainIdBytes,
 entryId, recipient, wire, entryKey, adaptorPoint)` checks a public completion

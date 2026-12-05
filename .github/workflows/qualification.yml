@@ -36,6 +36,11 @@ jobs:
           cargo +1.100.0 test --locked --offline --release --features verify-worker --test verify_worker
       - name: Verify the WebAssembly package
         run: |
+          CARGO_ENCODED_RUSTFLAGS="$(printf '%s\037%s\037%s\037%s\037%s\037%s' \
+            --remap-path-prefix "$GITHUB_WORKSPACE=source" \
+            --remap-path-prefix "${CARGO_HOME:-$HOME/.cargo}=dependencies" \
+            --remap-path-prefix "$RUNNER_TEMP=build")"
+          export CARGO_ENCODED_RUSTFLAGS
           cargo +1.100.0 build --locked --offline --manifest-path wasm/Cargo.toml --target wasm32-unknown-unknown
           "$RUNNER_TEMP/wasm-bindgen-cli/bin/wasm-bindgen" --target web --out-dir wasm/pkg --out-name ptlc_crypto_core \
             wasm/target/wasm32-unknown-unknown/debug/ptlc_crypto_core_web.wasm
@@ -48,6 +53,19 @@ jobs:
           package="$RUNNER_TEMP/ptlc-web"
           mkdir "$package"
           install -m 0644 wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm "$package"
+          python3 - "$package" <<'PY'
+          from pathlib import Path
+          import sys
+
+          package = Path(sys.argv[1])
+          roots = (b"/home/", b"/Users/", b"/Volumes/", b"/private/", b"/root/",
+                   b"/tmp/", b"/var/folders/", b"file:///")
+          for name in ("ptlc_crypto_core.js", "ptlc_crypto_core_bg.wasm"):
+              payload = (package / name).read_bytes()
+              if any(root in payload for root in roots):
+                  raise SystemExit(f"Build path found in {name}")
+          print("Browser package path scan passed")
+          PY
           printf '%s\n' "$GITHUB_SHA" > "$package/source-sha"
           cd "$package"
           sha256sum source-sha ptlc_crypto_core.js ptlc_crypto_core_bg.wasm > SHA256SUMS
