@@ -66,6 +66,23 @@ export function exercise({ verifyV1, importMuSig2, verifyCompletionV1 }, v1, leg
       "valid signature with a different nonce");
   }
 
+  let specRefusals = 0;
+  for (const row of v1.negative) {
+    if (!["wire", "adaptor", "message", "completion"].includes(row.check)) continue;
+    const base = row.base === undefined ? v1.positive[0] : v1.positive.find(vector => vector.id === row.base);
+    require(base !== undefined, "spec fixture context");
+    const input = [decode(base.wire), ...context(base)];
+    const bytes = decode(row.value);
+    if (row.check === "completion") {
+      require(verifyCompletionV1(...input, bytes) === false, row.id);
+    } else {
+      input[{ wire: 0, adaptor: 2, message: 3 }[row.check]] = bytes;
+      require(verifyV1(...input) === false, row.id);
+    }
+    specRefusals += 1;
+  }
+  require(specRefusals === 12, "spec refusal fixture coverage");
+
   const legacyRow = legacy.vectors[0];
   const cases = [
     [verifyV1, [decode(even.wire), ...context(even)], true],
@@ -107,7 +124,7 @@ export function exercise({ verifyV1, importMuSig2, verifyCompletionV1 }, v1, leg
 
   return { core_v1_rows: 6, musig2_aggregate_pairs: 2, refusal_checks: 20, completion_rows: 8,
     completion_refusals: 20, offset_view_acceptances: cases.length, number_array_acceptances: cases.length,
-    fixed_length_refusals: lengthRefusals };
+    fixed_length_refusals: lengthRefusals, spec_v1_refusals: specRefusals };
 }
 
 export function exerciseNomOriginal({ importMuSig2, verifyNoMUnlockOriginalV1 }, signed, originals) {

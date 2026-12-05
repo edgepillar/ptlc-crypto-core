@@ -78,6 +78,14 @@ Generate the extended 36-case corpus with the same arguments and
 64-byte completion followed by a zero byte. The original 18 records
 keep their encoding. All three callers accept either corpus.
 
+The C and C++ drivers can also check the seven published v1 refusal vectors
+that fit the fixed-size ABI. Generate a separate corpus by adding
+`--spec-refusals` to `abi_vectors.py`, then pass `--spec-refusals` before the
+corpus path to the compiled driver. This covers six malformed 65-byte wires
+and a 64-byte completion with a mismatched nonce.
+The [published v1 fixture](https://github.com/edgepillar/zenon-ptlc-spec/blob/91c2522b7ba60b1720936ececb2a7b1d1e217a83/vectors/v1.json)
+supplies the exact bytes used by the drivers.
+
 Run the three callers against a local macOS build from the repository root.
 
 ```sh
@@ -425,6 +433,9 @@ checks the pre-signature and returns whether the 64-byte BIP340 signature
 matches its exact nonce and context. The return value is a boolean. The native
 equivalent is `VerifiedPreSignature::verify_completion`, which reports the
 reason for refusal. [BIP340 verification](https://github.com/bitcoin/bips/blob/13283d7a644ba8e98efe41b937e921aa25328352/bip-0340.mediawiki#verification).
+
+The Node.js and WebKit checks consume the twelve published `wire`, `adaptor`,
+`message`, and `completion` refusal cases directly from `tests/v1.json`.
 
 `verifyNoMUnlockOriginalV1(original, originalDigest, blockHash, chainIdBytes,
 entryId, recipient, wire, entryKey, adaptorPoint)` checks a public completion

@@ -115,18 +115,39 @@ def completion_cases(v1, legacy):
     return b"".join(positives + negatives)
 
 
+def spec_refusal_cases(v1):
+    positives = {row["id"]: row for row in v1["positive"]}
+    first = v1["positive"][0]
+    malformed_wires, wrong_nonces = [], []
+    for row in v1["negative"]:
+        if row["check"] == "wire" and row["error"] in {"prefix", "point", "scalar"}:
+            malformed_wires.append(case(1, 1, input_bytes(first, bytes.fromhex(row["value"]))))
+        if row["check"] == "completion" and row["error"] == "nonce_mismatch":
+            base = positives[row["base"]]
+            signature = bytes.fromhex(row["value"])
+            assert len(signature) == 64
+            wrong_nonces.append(case(3, 4, input_bytes(base, bytes.fromhex(base["wire"])), signature + b"\0"))
+    assert (len(malformed_wires), len(wrong_nonces)) == (6, 1)
+    return b"".join(malformed_wires + wrong_nonces)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--with-completions", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--with-completions", action="store_true")
+    modes.add_argument("--spec-refusals", action="store_true")
     parser.add_argument("v1_path")
     parser.add_argument("legacy_path")
     parser.add_argument("output_path", type=Path)
     args = parser.parse_args()
-    v1 = fixture(args.v1_path, "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571")["positive"]
-    legacy = fixture(args.legacy_path, "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3")["vectors"]
-    data = vector_bytes(v1, legacy)
-    if args.with_completions:
-        data += completion_cases(v1, legacy)
+    v1 = fixture(args.v1_path, "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571")
+    if args.spec_refusals:
+        data = spec_refusal_cases(v1)
+    else:
+        legacy = fixture(args.legacy_path, "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3")["vectors"]
+        data = vector_bytes(v1["positive"], legacy)
+        if args.with_completions:
+            data += completion_cases(v1["positive"], legacy)
     with args.output_path.open("xb") as output:
         output.write(data)
 

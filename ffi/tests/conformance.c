@@ -40,21 +40,26 @@ static int agrees(const test_case *test) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 2) {
+    int spec_refusals = argc == 3 && strcmp(argv[1], "--spec-refusals") == 0;
+    if (!spec_refusals && argc != 2) {
         return 1;
     }
-    FILE *fixture = fopen(argv[1], "rb");
+    FILE *fixture = fopen(argv[spec_refusals ? 2 : 1], "rb");
     if (fixture == NULL) {
         return 2;
     }
     test_case test;
     int index = 0;
-    for (; index < 36; ++index) {
+    int limit = spec_refusals ? 7 : 36;
+    for (; index < limit; ++index) {
         size_t bytes = fread(&test, 1, sizeof(test), fixture);
-        if (bytes == 0 && index == 18 && !ferror(fixture)) {
+        if (!spec_refusals && bytes == 0 && index == 18 && !ferror(fixture)) {
             break;
         }
-        if (bytes != sizeof(test) || (index >= 18) != (test.operation == 3) || !agrees(&test)) {
+        int completion = spec_refusals ? index == 6 : index >= 18;
+        if (bytes != sizeof(test) || completion != (test.operation == 3) ||
+            (spec_refusals && (test.operation != (completion ? 3 : 1) || test.status != (completion ? 4 : 1))) ||
+            !agrees(&test)) {
             fprintf(stderr, "C ABI case %d failed\n", index);
             fclose(fixture);
             return 3;
