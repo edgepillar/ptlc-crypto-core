@@ -1,7 +1,8 @@
 # PTLC Crypto Core
 
 This Phase 1 prototype implements the single-signer adaptor signature codec,
-verification, completion, and extraction defined by the Zenon PTLC v1 draft.
+pre-signing, verification, completion, and extraction defined by the Zenon
+PTLC v1 draft.
 Its public API accepts an x-only verification key, a 33-byte compressed adaptor
 point, and a 32-byte BIP340 message digest. A verified pre-signature retains
 that context for completion and extraction.
@@ -12,6 +13,14 @@ buffer and keeps its owned bytes in a `Zeroizing` wrapper. The dependency's
 scalar type is copyable and the prototype has no guarantee for its internal
 temporary copies. Application and core use remain **NO-GO** pending independent
 review.
+
+`signing::SigningKey` uses the `Zenon/PTLC/v1/adaptor/nonce` transcript with
+the full compressed adaptor point and a caller-supplied 32-byte BIP340
+auxiliary input. It clears the caller's key buffer and wipes the owned key,
+masked scalar bytes and nonce digest on drop. The signing path keeps
+scalars marked secret through pre-signature generation and rejects a zero
+reduced nonce, an infinite adapted point and a zero pre-signature scalar.
+The byte-for-byte conformance tests use the six public synthetic v1 vectors.
 
 The public `taproot::TwoLeafCommitment` computes the BIP341 leaf hashes,
 branch commitment, output script and one-sibling control blocks for two

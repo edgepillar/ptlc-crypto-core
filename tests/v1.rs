@@ -1,4 +1,5 @@
 use ptlc_crypto_core::{AdaptorPoint, CompletionSecret, Error, PreSignature, VerificationKey};
+use ptlc_crypto_core::signing::{SigningError, SigningKey};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -63,6 +64,24 @@ fn shared_wire_completion_and_extraction() {
             bytes::<32>(&row["adaptor_scalar"])
         );
     }
+}
+
+#[test]
+fn pre_signs_the_shared_v1_vectors_with_the_named_nonce_transcript() {
+    let suite = vectors();
+    for row in suite["positive"].as_array().unwrap() {
+        let (_, key, adaptor, message) = parameters(row);
+        let mut input = bytes(&row["signing_scalar"]);
+        let signer = SigningKey::from_mut_bytes(&mut input).unwrap();
+        assert_eq!(input, [0; 32]);
+        let signed = signer.pre_sign(&adaptor, &message, &bytes(&row["auxiliary"])).unwrap();
+        assert_eq!(signed.to_bytes(), bytes::<65>(&row["wire"]), "{}", row["id"]);
+        assert!(signed.verify(&key, &adaptor, &message).is_ok());
+        assert!(signed.verify(&signer.verification_key(), &adaptor, &message).is_ok());
+    }
+    let mut invalid = [0xff; 32];
+    assert_eq!(SigningKey::from_mut_bytes(&mut invalid).err(), Some(SigningError::SecretScalar));
+    assert_eq!(invalid, [0; 32]);
 }
 
 #[test]
