@@ -446,6 +446,15 @@ interface issues no account signature or chain outcome.
 
 ## Browser package
 
+Use the `ptlc-web-<commit>` artifact from the matching `main` run of
+**Target qualification**. Verify `source-sha` against the intended commit
+and check the manifest with `sha256sum -c SHA256SUMS` or
+`shasum -a 256 -c SHA256SUMS`. Keep the JavaScript and WASM files together
+with both generated `.d.ts` files. Import `ptlc_crypto_core.js` from the
+application. For TypeScript consumers, include `ESNext.Disposable` in the
+compiler libraries for the generated disposal method. The archive includes
+both repository licenses and the third-party notices.
+
 Build the `wasm` consumer with the WebAssembly target installed and the
 matching `wasm-bindgen` 0.2.130 CLI available.
 
@@ -499,12 +508,14 @@ node wasm/tests/signing.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_co
 
 The Node.js and WebKit checks consume the twelve published `wire`, `adaptor`,
 `message`, and `completion` refusal cases directly from `tests/v1.json`.
-Hosted qualification passes the exact Node-tested JavaScript and WASM files
-to a separate macOS WKWebView job. The second job checks the source revision
-and the SHA-256 manifest before running the same fixtures in its
+Hosted qualification checks the generated declarations with a strict
+TypeScript consumer. It passes the exact Node-tested JavaScript and WASM
+files to a separate macOS WKWebView job. The second job checks the source
+revision and the SHA-256 manifest before running the same fixtures in its
 nonpersistent browser. The workflow retains the package manifest and the
 WKWebView result as run artifacts. The build maps runner paths to relative
-names and checks both package files for local path prefixes before upload.
+names and scans the JavaScript, WASM and declarations for local path
+prefixes before upload.
 
 `verifyNoMUnlockOriginalV1(original, originalDigest, blockHash, chainIdBytes,
 entryId, recipient, wire, entryKey, adaptorPoint)` checks a public completion

@@ -29,6 +29,14 @@ jobs:
           cargo +1.100.0 fetch --manifest-path wasm/Cargo.toml --target wasm32-unknown-unknown
           cargo +1.100.0 install --locked --version '=0.2.130' wasm-bindgen-cli --root "$RUNNER_TEMP/wasm-bindgen-cli"
           sha256sum Cargo.lock wasm/Cargo.lock
+          # Use the compiler pinned by the Console consumer.
+          compiler="$RUNNER_TEMP/typescript-5.9.3.tgz"
+          curl --fail --silent --show-error --proto '=https' --max-filesize 4377468 \
+            https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz --output "$compiler"
+          printf '%s  %s\n' '8e5d6f6733c38a72ebf5e52ddc9feded5e8580d130f508ef04f772b33f4a7d00c3e357d0ac2d98e2f290762694a454f86d795bd511e12e9a7cc2d9ba3394e04b' \
+            "$compiler" | sha512sum --check --status
+          mkdir "$RUNNER_TEMP/typescript"
+          tar -xzf "$compiler" --strip-components=1 -C "$RUNNER_TEMP/typescript"
       - name: Test the Rust crate and release worker offline
         run: |
           cargo +1.100.0 test --locked --offline
@@ -47,12 +55,20 @@ jobs:
           node wasm/tests/smoke.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm \
             tests/v1.json tests/musig2_public_v1.json tests/nom_send_v1.json tests/nom_original_v1.json
           node wasm/tests/signing.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm tests/v1.json
+      - name: Verify the strict TypeScript consumer
+        run: |
+          install -m 0644 wasm/tests/consumer.ts wasm/pkg/consumer.ts
+          node "$RUNNER_TEMP/typescript/bin/tsc" --noEmit --strict --target ES2022 \
+            --module ESNext --moduleResolution Bundler --lib ES2022,DOM,ESNext.Disposable wasm/pkg/consumer.ts
+          echo 'Strict TypeScript browser consumer passed'
       - name: Bind the Node-tested browser package
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           package="$RUNNER_TEMP/ptlc-web"
           mkdir "$package"
-          install -m 0644 wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm "$package"
+          install -m 0644 wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm \
+            wasm/pkg/ptlc_crypto_core.d.ts wasm/pkg/ptlc_crypto_core_bg.wasm.d.ts \
+            LICENSE-APACHE LICENSE-MIT THIRD_PARTY_NOTICES.md "$package"
           python3 - "$package" <<'PY'
           from pathlib import Path
           import sys
@@ -60,7 +76,8 @@ jobs:
           package = Path(sys.argv[1])
           roots = (b"/home/", b"/Users/", b"/Volumes/", b"/private/", b"/root/",
                    b"/tmp/", b"/var/folders/", b"file:///")
-          for name in ("ptlc_crypto_core.js", "ptlc_crypto_core_bg.wasm"):
+          for name in ("ptlc_crypto_core.js", "ptlc_crypto_core_bg.wasm",
+                       "ptlc_crypto_core.d.ts", "ptlc_crypto_core_bg.wasm.d.ts"):
               payload = (package / name).read_bytes()
               if any(root in payload for root in roots):
                   raise SystemExit(f"Build path found in {name}")
@@ -68,7 +85,9 @@ jobs:
           PY
           printf '%s\n' "$GITHUB_SHA" > "$package/source-sha"
           cd "$package"
-          sha256sum source-sha ptlc_crypto_core.js ptlc_crypto_core_bg.wasm > SHA256SUMS
+          sha256sum source-sha ptlc_crypto_core.js ptlc_crypto_core_bg.wasm \
+            ptlc_crypto_core.d.ts ptlc_crypto_core_bg.wasm.d.ts \
+            LICENSE-APACHE LICENSE-MIT THIRD_PARTY_NOTICES.md > SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ptlc-web-${{ github.sha }}
