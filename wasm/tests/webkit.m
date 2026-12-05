@@ -59,12 +59,14 @@ static NSString *const PageURL = @"ptlc-check://fixture/index.html";
         [body[@"completion_rows"] isEqual:@8] && [body[@"completion_refusals"] isEqual:@20] &&
         [body[@"offset_view_acceptances"] isEqual:@3] && [body[@"number_array_acceptances"] isEqual:@3] &&
         [body[@"fixed_length_refusals"] isEqual:@26] && [body[@"spec_v1_refusals"] isEqual:@12] &&
+        [body[@"byte_value_refusals"] isEqual:@33] &&
         [body[@"nom_original_rows"] isEqual:@12] && [body[@"nom_original_refusals"] isEqual:@46]) {
         self.result = @{@"status": @"PASS", @"core_v1_rows": @6,
             @"musig2_aggregate_pairs": @2, @"refusal_checks": @20,
             @"completion_rows": @8, @"completion_refusals": @20,
             @"offset_view_acceptances": @3, @"number_array_acceptances": @3, @"fixed_length_refusals": @26,
             @"spec_v1_refusals": @12,
+            @"byte_value_refusals": @33,
             @"nom_original_rows": @12, @"nom_original_refusals": @46};
         return;
     }

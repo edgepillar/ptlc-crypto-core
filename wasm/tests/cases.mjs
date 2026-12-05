@@ -90,7 +90,21 @@ export function exercise({ verifyV1, importMuSig2, verifyCompletionV1 }, v1, leg
     [importMuSig2, [decode(legacyRow.legacy_wire), ...context(legacyRow)], false],
   ];
   let lengthRefusals = 0;
+  let byteRefusals = 0;
   for (const [operation, args, returnsBoolean] of cases) {
+    const refuse = (input, reason) => {
+      if (returnsBoolean) {
+        require(operation(...input) === false, reason);
+      } else {
+        let message;
+        try {
+          operation(...input);
+        } catch (error) {
+          message = error.message;
+        }
+        require(message === reason, "legacy byte input refusal");
+      }
+    };
     const views = args.map(bytes => {
       const padded = new Uint8Array(bytes.length + 2);
       padded.set(bytes, 1);
@@ -106,25 +120,34 @@ export function exercise({ verifyV1, importMuSig2, verifyCompletionV1 }, v1, leg
       for (const wrongLength of [bytes.subarray(0, -1), longer]) {
         const variant = args.slice();
         variant[index] = wrongLength;
-        if (returnsBoolean) {
-          require(operation(...variant) === false, "fixed-length input refusal");
-        } else {
-          let message;
-          try {
-            operation(...variant);
-          } catch (error) {
-            message = error.message;
-          }
-          require(message === "unexpected byte length", "legacy fixed-length input refusal");
-        }
+        refuse(variant, "unexpected byte length");
         lengthRefusals += 1;
       }
     }
+    const message = args[3];
+    const malformed = [-1, 256, 0.5, NaN, Infinity, "1", null, true, undefined].map(value => {
+      const numbers = Array.from(message);
+      numbers[0] = value;
+      return numbers;
+    });
+    const sparse = Array.from(message);
+    delete sparse[0];
+    const wide = new Uint16Array(message);
+    wide[0] = 256;
+    for (const bytes of [...malformed, sparse, wide]) {
+      const input = args.slice();
+      input[3] = bytes;
+      refuse(input, "invalid byte value");
+      byteRefusals += 1;
+    }
+    const untyped = args.slice();
+    untyped[3] = { ...message, length: message.length };
+    refuse(untyped, "expected a byte array");
   }
 
   return { core_v1_rows: 6, musig2_aggregate_pairs: 2, refusal_checks: 20, completion_rows: 8,
     completion_refusals: 20, offset_view_acceptances: cases.length, number_array_acceptances: cases.length,
-    fixed_length_refusals: lengthRefusals, spec_v1_refusals: specRefusals };
+    fixed_length_refusals: lengthRefusals, spec_v1_refusals: specRefusals, byte_value_refusals: byteRefusals };
 }
 
 export function exerciseNomOriginal({ importMuSig2, verifyNoMUnlockOriginalV1 }, signed, originals) {
