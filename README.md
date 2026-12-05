@@ -47,6 +47,12 @@ tree and resolved it through a local path in its scratch manifest.
 
 ## Target builds
 
+The [v0.1 local target record](evidence/v01-local-targets.json) pins the
+tested Rust, verification worker, WASM and C ABI artifacts. It lists the
+C ABI's earlier revision because the subsequent code change is confined
+to the browser binding. The core review and Console integration each
+have their own acceptance checks.
+
 The core library also builds offline for `wasm32-unknown-unknown` with its
 default feature set and the matching Rust target standard library. The
 [Wasm verification record](evidence/wasm.json) identifies the compiled
