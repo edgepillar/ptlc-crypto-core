@@ -1,0 +1,114 @@
+{
+  "application_core": "NO_GO",
+  "browser_stdout_sha256": {
+    "fallback": "99d759f5ee015de26ecd8787e45286ad2b6f3b598c3edce4cadc30a170b767e8",
+    "wasm": "99d759f5ee015de26ecd8787e45286ad2b6f3b598c3edce4cadc30a170b767e8"
+  },
+  "bundle_members": {
+    ".vite/manifest.json": {
+      "bytes": 334,
+      "sha256": "1a0b0b3429250447771457e1e0882a056ddd94e8cb6cab8542eb143f0364e4be"
+    },
+    "assets/index-Cu5_QHBq.js": {
+      "bytes": 63900,
+      "sha256": "79d5ccc33774cdce424f6f7daebf08a9ce0b3eea2ba55f36583c1bf75ab6930c"
+    },
+    "assets/ptlc_crypto_core_bg-BZoM3MRP.wasm": {
+      "bytes": 1474827,
+      "sha256": "c2bad2cae4fe088fe430b4d51e6e29ac24bef57defb9095dc042dc5cddf5bdc8"
+    },
+    "index.html": {
+      "bytes": 173,
+      "sha256": "121e0b4fb05054ac813329e19fa8d2cff5192bc3c46e98993c37eb2150c41b24"
+    }
+  },
+  "console_original_sources_sha256": {
+    "web/package.json": "13105c1bce9da5bbe81cc09227c5992d03889db64513c39253ace30aab008c05",
+    "web/src/ptlc/contract.ts": "64d8d3479882ade84153809de82858ded4bd3259fee9af94bd24a87432c7b312",
+    "web/src/ptlc/curve.ts": "f5ff7f74a5d14e942c6847f633660b9ad37042a61b962acbff2c1fe0398141bc",
+    "web/src/znn/abi.ts": "d3789883d18cb25b371145ccfff9c27f508c1c2323717946360e8496b768db5d",
+    "web/src/znn/primitives.ts": "396fad45acbde710251ef6e568c71d9e10bc3af4c4692a673426b67c63a8c2c7"
+  },
+  "console_package_lock_sha256": "1381aeba98b692399589bd1a635faff09de046055b00901e7f63ec9071445cf3",
+  "console_registry_packages": [
+    {
+      "files": 239,
+      "name": "@noble/curves",
+      "sha256": "c4c5545645b8d58a080d2faf84982f6fe5dc3a0516e11de8dc571b38cab565e9",
+      "version": "1.9.7"
+    },
+    {
+      "files": 247,
+      "name": "@noble/hashes",
+      "sha256": "e8a765d92c04faaccba8776411c5038cb195f812ee629fce07e1d2e6aec80ea0",
+      "version": "1.8.0"
+    },
+    {
+      "files": 5,
+      "name": "bech32",
+      "sha256": "c73c08dd24fd6e59ab38353a9130623220ad428cad88283a23c7d5f3761fd5ef",
+      "version": "2.0.0"
+    }
+  ],
+  "console_revision": "3b6e5601da164c2c8a8274eac1a1a507924e9697",
+  "core_revision": "d1ea071ed32821935d1362217abd6c90497700d9",
+  "harness_base_revision": "e6b27cd0854ff2024306903f826fc9b7e10081d9",
+  "harness_diff_sha256": "f1f005d3821ad6db0f89ee000e9bfd277a469ce9b2085cf7663c941c83eb337f",
+  "harness_files_sha256": {
+    "console-browser.mjs": "811d08c6415e6c80306714eb278761d1b2af2a5dfb535552203c08bfa04bceaa",
+    "console-cases.mjs": "f1d4954e2acd3b7d8c9c4e48574045de666540d001310f32728247f203d9d998",
+    "console-parity.mjs": "bf724be02c378055b9c8a9b84971c8d19357e928f985b049a301473beeb62a80"
+  },
+  "node_result": {
+    "legacy_dart_completions": 16,
+    "legacy_dart_rows": 16,
+    "shared_v1_completions": 6,
+    "shared_v1_rows": 6,
+    "status": "PASS"
+  },
+  "node_stdout_sha256": "7663ea2c15ed45c8d573a9efa9da46a2d8888a0080b809ee9d6678a25485cad2",
+  "node_version": "26.5.0",
+  "projected_public_fixtures_sha256": "cb88785f9733111045f87b9ca6f86a920035342b3f85c3bfeff9bf29fd818e90",
+  "schema": "ptlc-console-wasm-vite-webkit-completion-v1",
+  "vite_build_stdout_sha256": "95ee3d43a9d732ae7db51ce274ba8bd85e73a40d96813eefe0ae68efbe912f32",
+  "vite_version": "7.3.7",
+  "wasm_sha256": "c2bad2cae4fe088fe430b4d51e6e29ac24bef57defb9095dc042dc5cddf5bdc8",
+  "webkit_results": {
+    "fallback": {
+      "browser": {
+        "engine": "WKWebView",
+        "legacy_dart_completions": 16,
+        "legacy_dart_rows": 16,
+        "persistent_data": false,
+        "shared_v1_completions": 6,
+        "shared_v1_rows": 6,
+        "status": "PASS",
+        "version": "22625.2.8.11.9"
+      },
+      "content_type": "application/octet-stream",
+      "requests": [
+        1,
+        1,
+        1
+      ]
+    },
+    "wasm": {
+      "browser": {
+        "engine": "WKWebView",
+        "legacy_dart_completions": 16,
+        "legacy_dart_rows": 16,
+        "persistent_data": false,
+        "shared_v1_completions": 6,
+        "shared_v1_rows": 6,
+        "status": "PASS",
+        "version": "22625.2.8.11.9"
+      },
+      "content_type": "application/wasm",
+      "requests": [
+        1,
+        1,
+        1
+      ]
+    }
+  }
+}

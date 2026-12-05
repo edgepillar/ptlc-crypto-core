@@ -483,6 +483,20 @@ both typed bytes and number arrays. The Console modules and their three
 dependencies were checked against the retained source and registry pins.
 [Console public completion evidence](evidence/console-public-completion-parity.json).
 
+The browser probe bundles the same comparison with the original Console
+TypeScript and pinned Wasm package using Vite. WebKit passed all 22 cases
+with the Wasm media type and with a generic binary media type. Each run
+loaded the original Wasm bytes from the built asset.
+[Vite and WebKit evidence](evidence/console-vite-webkit-completion.json).
+
+Use `wasm/tests/console-browser.mjs` as the probe's Vite entry. Alias
+`console-curve` to the pinned Console `web/src/ptlc/curve.ts`. Stage the
+wasm-bindgen JavaScript and Wasm files alongside `console-cases.mjs` and
+`console-public-fixtures.json`. Supply `v1` and `dart` arrays in that JSON,
+using the public `wire`, `public_key`, `adaptor_point`, `message` and
+`completed_signature` fields. Set Vite's `assetsInlineLimit` to zero and
+load the output in the nonpersistent WebKit result probe.
+
 ## License
 
 Licensed under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE).
