@@ -476,6 +476,13 @@ from the Console repository. The probe runs the Console's original TypeScript
 and exact registry dependencies in offline storage. Console call-site
 integration remains pending. [Console comparison evidence](evidence/console-parity.json).
 
+The completion comparison uses the public fields of the same fixtures. The
+Console's existing BIP340 verifier and the current Wasm bindings accepted
+all 22 completed signatures. Wasm checked their pre-signature binding with
+both typed bytes and number arrays. The Console modules and their three
+dependencies were checked against the retained source and registry pins.
+[Console public completion evidence](evidence/console-public-completion-parity.json).
+
 ## License
 
 Licensed under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE).
