@@ -42,6 +42,54 @@ jobs:
           node wasm/tests/smoke.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm \
             tests/v1.json tests/musig2_public_v1.json tests/nom_send_v1.json tests/nom_original_v1.json
           node wasm/tests/signing.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm tests/v1.json
+      - name: Bind the Node-tested browser package
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          package="$RUNNER_TEMP/ptlc-web"
+          mkdir "$package"
+          install -m 0644 wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm "$package"
+          printf '%s\n' "$GITHUB_SHA" > "$package/source-sha"
+          cd "$package"
+          sha256sum source-sha ptlc_crypto_core.js ptlc_crypto_core_bg.wasm > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ptlc-web-${{ github.sha }}
+          path: ${{ runner.temp }}/ptlc-web
+          if-no-files-found: error
+
+  webkit:
+    name: WebAssembly in WKWebView
+    needs: rust-and-wasm
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ptlc-web-${{ github.sha }}
+          path: ${{ runner.temp }}/ptlc-web
+      - name: Verify the package and run the browser fixtures
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          package="$RUNNER_TEMP/ptlc-web"
+          test "$(cat "$package/source-sha")" = "$GITHUB_SHA"
+          (cd "$package" && shasum -a 256 -c SHA256SUMS)
+          fixtures="$RUNNER_TEMP/ptlc-webkit-fixtures"
+          mkdir "$fixtures"
+          install -m 0644 wasm/tests/webkit.html "$fixtures/index.html"
+          install -m 0644 wasm/tests/webkit.mjs wasm/tests/cases.mjs \
+            tests/v1.json tests/musig2_public_v1.json tests/nom_send_v1.json tests/nom_original_v1.json "$fixtures"
+          clang -fobjc-arc -framework Cocoa -framework WebKit wasm/tests/webkit.m -o "$RUNNER_TEMP/webkit-check"
+          "$RUNNER_TEMP/webkit-check" "$fixtures" "$package" | tee "$RUNNER_TEMP/ptlc-webkit-report.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ always() }}
+        with:
+          name: ptlc-webkit-${{ github.sha }}
+          path: ${{ runner.temp }}/ptlc-webkit-report.json
+          if-no-files-found: ignore
 
   c-abi:
     name: C ABI with C, Go and Dart

@@ -476,6 +476,11 @@ node wasm/tests/signing.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_co
 
 The Node.js and WebKit checks consume the twelve published `wire`, `adaptor`,
 `message`, and `completion` refusal cases directly from `tests/v1.json`.
+Hosted qualification passes the exact Node-tested JavaScript and WASM files
+to a separate macOS WKWebView job. The second job checks the source revision
+and the SHA-256 manifest before running the same fixtures in its
+nonpersistent browser. The workflow retains the package manifest and the
+WKWebView result as run artifacts.
 
 `verifyNoMUnlockOriginalV1(original, originalDigest, blockHash, chainIdBytes,
 entryId, recipient, wire, entryKey, adaptorPoint)` checks a public completion
