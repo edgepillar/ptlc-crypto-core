@@ -201,18 +201,23 @@ cargo build --offline --release --features verify-worker --bin ptlc-verify-worke
 cargo test --offline --release --features verify-worker --test verify_worker
 ```
 
-The request is 164 bytes in this order.
+Verification and import requests are 164 bytes. A completion check appends
+the 64-byte BIP340 signature for a total of 228 bytes.
 
 | Field | Bytes | Value |
 | --- | ---: | --- |
 | Version | 1 | `01` |
-| Operation | 1 | `01` verifies canonical v1. `02` verifies and imports legacy MuSig2. |
+| Operation | 1 | `01` verifies canonical v1. `02` verifies and imports legacy MuSig2. `03` verifies a v1 completion. |
 | Verification key | 32 | BIP340 x-only encoding |
 | Adaptor point | 33 | Compressed SEC1 including parity |
 | Message | 32 | BIP340 digest |
-| Pre-signature | 65 | Encoding selected by the operation |
+| Pre-signature | 65 | Canonical v1 for `01` and `03`, legacy MuSig2 for `02` |
+| Completion | 64 | BIP340 signature for `03` only |
 
 Close stdin after sending the frame. Extra or missing bytes refuse the request.
+Operation `03` verifies the pre-signature in the supplied context and checks
+that the completion uses its exact nonce and validates for the same key and
+message.
 An accepted request returns `01 00` followed by the 65-byte canonical v1
 pre-signature. A refused request returns `01 01`. A failed pipe or other I/O
 error exits with status 1. The caller checks the entire response and process

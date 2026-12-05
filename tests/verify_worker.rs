@@ -5,7 +5,10 @@ use std::{
     process::{Command, Stdio},
 };
 
-use ptlc_crypto_core::{AdaptorPoint, PreSignature, VerificationKey, musig2_compat::import_legacy};
+use ptlc_crypto_core::{
+    AdaptorPoint, CompletionSecret, PreSignature, VerificationKey, musig2_compat::import_legacy,
+    signing::SigningKey,
+};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -41,6 +44,12 @@ fn envelope(operation: u8, row: &Value, wire: &[u8; 65]) -> Vec<u8> {
         wire,
     ]
     .concat()
+}
+
+fn completion_envelope(row: &Value, wire: &[u8; 65], signature: &[u8; 64]) -> Vec<u8> {
+    let mut request = envelope(3, row, wire);
+    request.extend_from_slice(signature);
+    request
 }
 
 fn exchange(request: &[u8]) -> Vec<u8> {
@@ -85,6 +94,65 @@ fn process_accepts_six_v1_and_two_legacy_vectors() {
         let verified = returned.verify(&key, &point, &message).unwrap();
         assert!(verified.extract(&bytes::<64>(&row["completed_signature"])).is_ok());
     }
+}
+
+#[test]
+fn process_verifies_public_completions_for_the_selected_pre_signature() {
+    let fixtures = v1_fixture();
+    let positives = fixtures["positive"].as_array().unwrap();
+    assert_eq!(positives.len(), 6);
+    for row in positives {
+        let wire = bytes(&row["wire"]);
+        let signature = bytes(&row["completed_signature"]);
+        assert_eq!(
+            exchange(&completion_envelope(row, &wire, &signature)),
+            [b"\x01\x00".as_slice(), &wire].concat()
+        );
+    }
+
+    let row = &positives[0];
+    let wire = bytes(&row["wire"]);
+    let signature: [u8; 64] = bytes(&row["completed_signature"]);
+    let mut wrong_signature = signature;
+    wrong_signature[63] ^= 1;
+    assert_eq!(exchange(&completion_envelope(row, &wire, &wrong_signature)), [1, 1]);
+
+    let mut wrong_message = completion_envelope(row, &wire, &signature);
+    wrong_message[67] ^= 1;
+    assert_eq!(exchange(&wrong_message), [1, 1]);
+
+    let signer = SigningKey::from_mut_bytes(&mut bytes(&row["signing_scalar"])).unwrap();
+    let witness = CompletionSecret::from_mut_bytes(&mut bytes(&row["adaptor_scalar"])).unwrap();
+    let adaptor = AdaptorPoint::from_bytes(bytes(&row["adaptor_point"])).unwrap();
+    let message = bytes(&row["message"]);
+    let mut auxiliary: [u8; 32] = bytes(&row["auxiliary"]);
+    auxiliary[0] ^= 1;
+    let other_pre = signer.pre_sign(&adaptor, &message, &auxiliary).unwrap();
+    let key = signer.verification_key();
+    let other = other_pre.verify(&key, &adaptor, &message).unwrap().complete(&witness).unwrap();
+    assert_ne!(&other[..32], &signature[..32]);
+    assert_eq!(
+        exchange(&completion_envelope(row, &other_pre.to_bytes(), &other)),
+        [b"\x01\x00".as_slice(), &other_pre.to_bytes()].concat()
+    );
+    assert_eq!(exchange(&completion_envelope(row, &wire, &other)), [1, 1]);
+}
+
+#[test]
+fn process_refuses_completion_frames_with_the_wrong_length() {
+    let fixtures = v1_fixture();
+    let row = &fixtures["positive"][0];
+    let mut request = completion_envelope(row, &bytes(&row["wire"]), &bytes(&row["completed_signature"]));
+    assert_eq!(request.len(), 228);
+    for length in [1, 163, 164, 165, 227] {
+        assert_eq!(exchange(&request[..length]), [1, 1]);
+    }
+    request.push(0);
+    assert_eq!(exchange(&request), [1, 1]);
+
+    request.truncate(228);
+    request[1] = 1;
+    assert_eq!(exchange(&request), [1, 1]);
 }
 
 #[test]
