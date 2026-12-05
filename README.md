@@ -418,7 +418,9 @@ node wasm/tests/smoke.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core
 ```
 
 `verifyV1` checks public v1 bytes and `importMuSig2` imports a verified legacy
-artifact. `verifyCompletionV1(wire, publicKey, adaptorPoint, message, signature)`
+artifact. The browser entry points check exact input lengths before copying
+into WASM memory. They accept number arrays and typed-array views, including
+views with a nonzero byte offset. `verifyCompletionV1(wire, publicKey, adaptorPoint, message, signature)`
 checks the pre-signature and returns whether the 64-byte BIP340 signature
 matches its exact nonce and context. The return value is a boolean. The native
 equivalent is `VerifiedPreSignature::verify_completion`, which reports the

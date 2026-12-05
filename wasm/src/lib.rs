@@ -3,28 +3,37 @@
 
 use js_sys::Uint8Array;
 use ptlc_crypto_core::{
-    AdaptorPoint, Error, PreSignature, VerificationKey, musig2_compat::import_legacy,
+    AdaptorPoint, Error, PRESIGNATURE_BYTES, PreSignature, SIGNATURE_BYTES, VerificationKey,
+    musig2_compat::import_legacy,
     nom_original::{MAX_ORIGINAL_BYTES, verify_original_send}, nom_unlock::FixedUnlock,
 };
 use wasm_bindgen::{JsError, prelude::wasm_bindgen};
 
 fn context(
-    public_key: &[u8],
-    adaptor_point: &[u8],
-    message: &[u8],
+    public_key: &Uint8Array,
+    adaptor_point: &Uint8Array,
+    message: &Uint8Array,
 ) -> Result<(VerificationKey, AdaptorPoint, [u8; 32]), Error> {
     Ok((
-        VerificationKey::from_bytes(public_key.try_into().map_err(|_| Error::Length)?)?,
-        AdaptorPoint::from_bytes(adaptor_point.try_into().map_err(|_| Error::Length)?)?,
-        message.try_into().map_err(|_| Error::Length)?,
+        VerificationKey::from_bytes(fixed(public_key).ok_or(Error::Length)?)?,
+        AdaptorPoint::from_bytes(fixed(adaptor_point).ok_or(Error::Length)?)?,
+        fixed(message).ok_or(Error::Length)?,
     ))
 }
 
 /// Return true for a canonical pre-signature verified in the given context.
 #[wasm_bindgen(js_name = verifyV1)]
-pub fn verify_v1(wire: &[u8], public_key: &[u8], adaptor_point: &[u8], message: &[u8]) -> bool {
+pub fn verify_v1(
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] wire: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] public_key: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] adaptor_point: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] message: &Uint8Array,
+) -> bool {
+    let Some(wire) = fixed::<PRESIGNATURE_BYTES>(wire) else {
+        return false;
+    };
     let (Ok(pre), Ok((key, point, digest))) = (
-        PreSignature::from_bytes(wire),
+        PreSignature::from_bytes(&wire),
         context(public_key, adaptor_point, message),
     ) else {
         return false;
@@ -35,20 +44,26 @@ pub fn verify_v1(wire: &[u8], public_key: &[u8], adaptor_point: &[u8], message: 
 /// Check a canonical v1 pre-signature and its public BIP340 completion.
 #[wasm_bindgen(js_name = verifyCompletionV1)]
 pub fn verify_completion_v1(
-    wire: &[u8],
-    public_key: &[u8],
-    adaptor_point: &[u8],
-    message: &[u8],
-    signature: &[u8],
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] wire: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] public_key: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] adaptor_point: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] message: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] signature: &Uint8Array,
 ) -> bool {
+    let (Some(wire), Some(signature)) = (
+        fixed::<PRESIGNATURE_BYTES>(wire),
+        fixed::<SIGNATURE_BYTES>(signature),
+    ) else {
+        return false;
+    };
     let (Ok(pre), Ok((key, point, digest))) = (
-        PreSignature::from_bytes(wire),
+        PreSignature::from_bytes(&wire),
         context(public_key, adaptor_point, message),
     ) else {
         return false;
     };
     pre.verify(&key, &point, &digest)
-        .and_then(|verified| verified.verify_completion(signature))
+        .and_then(|verified| verified.verify_completion(&signature))
         .is_ok()
 }
 
@@ -57,7 +72,8 @@ fn fixed<const N: usize>(input: &Uint8Array) -> Option<[u8; N]> {
         return None;
     }
     let mut bytes = [0; N];
-    input.subarray(0, N as u32).copy_to(&mut bytes);
+    // TypedArray.set also accepts number arrays.
+    input.copy_to(&mut bytes);
     Some(bytes)
 }
 
@@ -82,7 +98,7 @@ pub fn verify_nom_unlock_original_v1(
     let (Some(digest), Some(hash), Some(chain), Some(entry), Some(destination),
         Some(pre_wire), Some(key), Some(point)) = (
         fixed(original_digest), fixed(block_hash), fixed(chain_id), fixed(entry_id), fixed(recipient),
-        fixed::<{ ptlc_crypto_core::PRESIGNATURE_BYTES }>(wire), fixed(entry_key), fixed(adaptor_point),
+        fixed::<PRESIGNATURE_BYTES>(wire), fixed(entry_key), fixed(adaptor_point),
     ) else {
         return false;
     };
@@ -103,14 +119,16 @@ pub fn verify_nom_unlock_original_v1(
 /// Return the canonical v1 wire after verifying the legacy MuSig2 artifact.
 #[wasm_bindgen(js_name = importMuSig2)]
 pub fn import_musig2(
-    wire: &[u8],
-    public_key: &[u8],
-    adaptor_point: &[u8],
-    message: &[u8],
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] wire: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] public_key: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] adaptor_point: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] message: &Uint8Array,
 ) -> Result<Vec<u8>, JsError> {
     let (key, point, digest) =
         context(public_key, adaptor_point, message).map_err(|e| JsError::new(&e.to_string()))?;
-    let pre = import_legacy(wire, &key, &point, &digest)
+    let wire = fixed::<PRESIGNATURE_BYTES>(wire)
+        .ok_or_else(|| JsError::new(&Error::Length.to_string()))?;
+    let pre = import_legacy(&wire, &key, &point, &digest)
         .map_err(|e| JsError::new(&e.to_string()))?;
     Ok(pre.to_bytes().to_vec())
 }

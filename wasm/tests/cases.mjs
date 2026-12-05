@@ -66,7 +66,48 @@ export function exercise({ verifyV1, importMuSig2, verifyCompletionV1 }, v1, leg
       "valid signature with a different nonce");
   }
 
-  return { core_v1_rows: 6, musig2_aggregate_pairs: 2, refusal_checks: 20, completion_rows: 8, completion_refusals: 20 };
+  const legacyRow = legacy.vectors[0];
+  const cases = [
+    [verifyV1, [decode(even.wire), ...context(even)], true],
+    [verifyCompletionV1, [decode(even.wire), ...context(even), decode(even.completed_signature)], true],
+    [importMuSig2, [decode(legacyRow.legacy_wire), ...context(legacyRow)], false],
+  ];
+  let lengthRefusals = 0;
+  for (const [operation, args, returnsBoolean] of cases) {
+    const views = args.map(bytes => {
+      const padded = new Uint8Array(bytes.length + 2);
+      padded.set(bytes, 1);
+      return padded.subarray(1, 1 + bytes.length);
+    });
+    for (const [inputs, description] of [[views, "offset view"], [args.map(bytes => Array.from(bytes)), "number array"]]) {
+      const accepted = operation(...inputs);
+      require(returnsBoolean ? accepted === true : verifyV1(accepted, ...args.slice(1)), `${description} acceptance`);
+    }
+    for (const [index, bytes] of args.entries()) {
+      const longer = new Uint8Array(bytes.length + 1);
+      longer.set(bytes);
+      for (const wrongLength of [bytes.subarray(0, -1), longer]) {
+        const variant = args.slice();
+        variant[index] = wrongLength;
+        if (returnsBoolean) {
+          require(operation(...variant) === false, "fixed-length input refusal");
+        } else {
+          let message;
+          try {
+            operation(...variant);
+          } catch (error) {
+            message = error.message;
+          }
+          require(message === "unexpected byte length", "legacy fixed-length input refusal");
+        }
+        lengthRefusals += 1;
+      }
+    }
+  }
+
+  return { core_v1_rows: 6, musig2_aggregate_pairs: 2, refusal_checks: 20, completion_rows: 8,
+    completion_refusals: 20, offset_view_acceptances: cases.length, number_array_acceptances: cases.length,
+    fixed_length_refusals: lengthRefusals };
 }
 
 export function exerciseNomOriginal({ importMuSig2, verifyNoMUnlockOriginalV1 }, signed, originals) {
