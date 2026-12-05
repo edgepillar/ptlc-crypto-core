@@ -444,6 +444,20 @@ matches its exact nonce and context. The return value is a boolean. The native
 equivalent is `VerifiedPreSignature::verify_completion`, which reports the
 reason for refusal. [BIP340 verification](https://github.com/bitcoin/bips/blob/13283d7a644ba8e98efe41b937e921aa25328352/bip-0340.mediawiki#verification).
 
+`preSignV1(signingKey, adaptorPoint, message, auxiliary)` returns the
+65-byte v1 wire as a `Uint8Array`. Pass a dedicated 32-byte signing-key
+`Uint8Array` view backed by an unshared buffer. The selected view is
+cleared when the binding consumes it, including after an invalid scalar
+or a refused public context. The auxiliary input is 32 bytes and is
+supplied by the caller. Backups and other copies of key bytes remain
+under the caller's custody.
+
+The signing probe uses all six public synthetic v1 vectors.
+
+```sh
+node wasm/tests/signing.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm tests/v1.json
+```
+
 The Node.js and WebKit checks consume the twelve published `wire`, `adaptor`,
 `message`, and `completion` refusal cases directly from `tests/v1.json`.
 

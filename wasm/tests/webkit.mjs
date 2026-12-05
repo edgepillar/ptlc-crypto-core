@@ -8,7 +8,7 @@ async function fixture(name) {
 }
 
 try {
-  const [{ exercise, exerciseNomOriginal }, api] = await Promise.all([
+  const [{ exercise, exerciseNomOriginal, exerciseSigning }, api] = await Promise.all([
     import("./cases.mjs"),
     import("./ptlc_crypto_core.js"),
   ]);
@@ -23,7 +23,9 @@ try {
   stage = "instantiate";
   await api.default({ module_or_path: wasm });
   stage = "verify-vectors";
-  post({ status: "PASS", ...exercise(api, v1, legacy), ...exerciseNomOriginal(api, signed, originals) });
+  const verified = { ...exercise(api, v1, legacy), ...exerciseNomOriginal(api, signed, originals) };
+  stage = "sign-vectors";
+  post({ status: "PASS", ...verified, ...exerciseSigning(api, v1) });
 } catch (error) {
   const types = ["CompileError", "LinkError", "RuntimeError", "SyntaxError", "TypeError"];
   post({ status: "FAIL", stage, error: types.includes(error.name) ? error.name : "check" });

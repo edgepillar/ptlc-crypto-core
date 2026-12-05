@@ -54,23 +54,29 @@ static NSString *const PageURL = @"ptlc-check://fixture/index.html";
     if (!message.frameInfo.isMainFrame || self.result ||
         ![message.name isEqualToString:@"result"]) return;
     NSDictionary *body = [message.body isKindOfClass:NSDictionary.class] ? message.body : @{};
+    id sharedBufferRefusals = body[@"shared_buffer_refusals"];
     if ([body[@"status"] isEqual:@"PASS"] && [body[@"core_v1_rows"] isEqual:@6] &&
         [body[@"musig2_aggregate_pairs"] isEqual:@2] && [body[@"refusal_checks"] isEqual:@20] &&
         [body[@"completion_rows"] isEqual:@8] && [body[@"completion_refusals"] isEqual:@20] &&
         [body[@"offset_view_acceptances"] isEqual:@3] && [body[@"number_array_acceptances"] isEqual:@3] &&
         [body[@"fixed_length_refusals"] isEqual:@26] && [body[@"spec_v1_refusals"] isEqual:@12] &&
         [body[@"byte_value_refusals"] isEqual:@33] &&
-        [body[@"nom_original_rows"] isEqual:@12] && [body[@"nom_original_refusals"] isEqual:@46]) {
+        [body[@"nom_original_rows"] isEqual:@12] && [body[@"nom_original_refusals"] isEqual:@46] &&
+        [body[@"pre_signatures"] isEqual:@6] && [body[@"signing_context_refusals"] isEqual:@3] &&
+        [body[@"signing_scalar_and_view_refusals"] isEqual:@3] &&
+        ([sharedBufferRefusals isEqual:@0] || [sharedBufferRefusals isEqual:@1])) {
         self.result = @{@"status": @"PASS", @"core_v1_rows": @6,
             @"musig2_aggregate_pairs": @2, @"refusal_checks": @20,
             @"completion_rows": @8, @"completion_refusals": @20,
             @"offset_view_acceptances": @3, @"number_array_acceptances": @3, @"fixed_length_refusals": @26,
             @"spec_v1_refusals": @12,
             @"byte_value_refusals": @33,
-            @"nom_original_rows": @12, @"nom_original_refusals": @46};
+            @"nom_original_rows": @12, @"nom_original_refusals": @46,
+            @"pre_signatures": @6, @"signing_context_refusals": @3, @"signing_scalar_and_view_refusals": @3,
+            @"shared_buffer_refusals": sharedBufferRefusals};
         return;
     }
-    NSArray *stages = @[@"load-module", @"load-fixtures", @"instantiate", @"verify-vectors"];
+    NSArray *stages = @[@"load-module", @"load-fixtures", @"instantiate", @"verify-vectors", @"sign-vectors"];
     NSArray *errors = @[@"CompileError", @"LinkError", @"RuntimeError", @"SyntaxError", @"TypeError"];
     self.result = @{@"status": @"FAIL",
         @"stage": [stages containsObject:body[@"stage"] ?: @""] ? body[@"stage"] : @"unexpected-message",

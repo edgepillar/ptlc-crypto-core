@@ -16,6 +16,71 @@ function context(row) {
   return [row.public_key, row.adaptor_point, row.message].map(decode);
 }
 
+export function exerciseSigning({ preSignV1, verifyCompletionV1 }, v1) {
+  require(v1.positive.length === 6, "signing fixture coverage");
+  const cleared = view => view.every(byte => byte === 0);
+  const equal = (left, right) => left.length === right.length &&
+    left.every((byte, index) => byte === right[index]);
+  const signingContext = row => [row.adaptor_point, row.message, row.auxiliary].map(decode);
+  const refuse = (operation, expected) => {
+    let message;
+    try {
+      operation();
+    } catch (error) {
+      message = error.message;
+    }
+    require(message === expected, expected);
+  };
+
+  for (const row of v1.positive) {
+    const padded = new Uint8Array(34).fill(0x5a);
+    const secret = padded.subarray(1, 33);
+    secret.set(decode(row.signing_scalar));
+    const [point, message, auxiliary] = signingContext(row);
+    const wire = preSignV1(secret, point, message, auxiliary);
+    require(equal(wire, decode(row.wire)), row.id + " pre-signature");
+    require(verifyCompletionV1(wire, decode(row.public_key), point, message,
+      decode(row.completed_signature)) === true, row.id + " completion");
+    require(cleared(secret) && padded[0] === 0x5a && padded[33] === 0x5a, row.id + " key view wipe");
+  }
+
+  const row = v1.positive[0];
+  const inputs = signingContext(row);
+  const invalid = new Uint8Array(32).fill(0xff);
+  refuse(() => preSignV1(invalid, ...inputs), "invalid signing scalar");
+  require(cleared(invalid), "invalid scalar wipe");
+
+  let contextRefusals = 0;
+  for (const [index, invalidBytes, expected] of [
+    [0, new Uint8Array(33), "invalid point encoding"],
+    [1, new Uint8Array(31), "unexpected byte length"],
+    [2, new Uint8Array(33), "unexpected byte length"],
+  ]) {
+    const secret = decode(row.signing_scalar);
+    const args = [...inputs];
+    args[index] = invalidBytes;
+    refuse(() => preSignV1(secret, ...args), expected);
+    require(cleared(secret), "refused context wipe");
+    contextRefusals += 1;
+  }
+
+  const wrongLength = new Uint8Array(31).fill(0x5a);
+  refuse(() => preSignV1(wrongLength, ...inputs), "unexpected byte length");
+  require(wrongLength.every(byte => byte === 0x5a), "wrong-length view");
+  refuse(() => preSignV1(Array.from(decode(row.signing_scalar)), ...inputs), "expected a Uint8Array signing key");
+
+  let sharedBufferRefusals = 0;
+  if (typeof SharedArrayBuffer === "function") {
+    const secret = new Uint8Array(new SharedArrayBuffer(32));
+    secret.set(decode(row.signing_scalar));
+    refuse(() => preSignV1(secret, ...inputs), "expected an unshared signing key buffer");
+    require(equal(secret, decode(row.signing_scalar)), "shared key view");
+    sharedBufferRefusals = 1;
+  }
+  return { pre_signatures: v1.positive.length, signing_context_refusals: contextRefusals,
+    signing_scalar_and_view_refusals: 3, shared_buffer_refusals: sharedBufferRefusals };
+}
+
 export function exercise({ verifyV1, importMuSig2, verifyCompletionV1 }, v1, legacy) {
   require(v1.positive.length === 6 && legacy.vectors.length === 2, "fixture coverage");
   for (const row of v1.positive) {

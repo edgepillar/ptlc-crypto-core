@@ -1,4 +1,4 @@
-//! Public-data browser bindings for PTLC pre-signatures and NoM originals.
+//! Browser bindings for PTLC pre-signatures and NoM originals.
 #![forbid(unsafe_code)]
 
 use js_sys::{Array, ArrayBuffer, Reflect, Uint8Array};
@@ -6,11 +6,57 @@ use ptlc_crypto_core::{
     AdaptorPoint, PRESIGNATURE_BYTES, PreSignature, SIGNATURE_BYTES, VerificationKey,
     musig2_compat::import_legacy,
     nom_original::{MAX_ORIGINAL_BYTES, verify_original_send}, nom_unlock::FixedUnlock,
+    signing::{SigningError, SigningKey},
 };
 use wasm_bindgen::{JsCast, JsError, JsValue, prelude::wasm_bindgen};
 
 const BYTE_LENGTH: &str = "unexpected byte length";
 const BYTE_VALUE: &str = "invalid byte value";
+
+fn consume_signing_key(input: &Uint8Array) -> Result<SigningKey, &'static str> {
+    let value: &JsValue = input.as_ref();
+    if !ArrayBuffer::is_view(value) || !value.is_instance_of::<Uint8Array>() {
+        return Err("expected a Uint8Array signing key");
+    }
+    let buffer = input.buffer();
+    let value: &JsValue = buffer.as_ref();
+    if !value.is_instance_of::<ArrayBuffer>() {
+        return Err("expected an unshared signing key buffer");
+    }
+    if input.length() != 32 {
+        return Err(BYTE_LENGTH);
+    }
+    let view = Uint8Array::new_with_byte_offset_and_length(&buffer, input.byte_offset(), 32);
+    let mut bytes = [0; 32];
+    view.copy_to(&mut bytes);
+    view.fill(0, 0, 32);
+    SigningKey::from_mut_bytes(&mut bytes).map_err(|_| "invalid signing scalar")
+}
+
+/// Consume a private key view and return the 65-byte Zenon v1 pre-signature.
+/// The 32-byte key view is cleared before checking the remaining arguments.
+#[wasm_bindgen(js_name = preSignV1)]
+pub fn pre_sign_v1(
+    signing_key: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] adaptor_point: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] message: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] auxiliary: &Uint8Array,
+) -> Result<Vec<u8>, JsError> {
+    let key = consume_signing_key(signing_key).map_err(JsError::new)?;
+    let adaptor = AdaptorPoint::from_bytes(fixed(adaptor_point).map_err(JsError::new)?)
+        .map_err(|_| JsError::new("invalid point encoding"))?;
+    let message = fixed(message).map_err(JsError::new)?;
+    let auxiliary = fixed(auxiliary).map_err(JsError::new)?;
+    let signature = key.pre_sign(&adaptor, &message, &auxiliary).map_err(|error| {
+        JsError::new(match error {
+            SigningError::SecretScalar => "invalid signing scalar",
+            SigningError::ZeroNonce => "zero nonce scalar",
+            SigningError::AdaptedPointAtInfinity => "adapted point at infinity",
+            SigningError::ZeroPreSignature => "zero pre-signature scalar",
+        })
+    })?;
+    Ok(signature.to_bytes().to_vec())
+}
 
 fn context(
     public_key: &Uint8Array,
