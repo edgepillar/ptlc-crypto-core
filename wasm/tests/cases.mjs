@@ -1,4 +1,4 @@
-export const v1Digest = "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571";
+export const v1Digest = "076896083259783b3e3a8181455d5e0b7c47962979ecbce64c5e549213a1f563";
 export const musig2Digest = "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3";
 export const nomSendDigest = "0474c6b5d2e98da3c6ce574d45315b2c87c8527c8a5a46be324d0cc566401496";
 export const nomOriginalDigest = "edcc3975e31a9bf51950de5ba969e41e5c1bb8dab34e2b7a6e4079640024c813";
@@ -237,7 +237,7 @@ export function exercise({ verifyV1, importMuSig2, verifyCompletionV1 }, v1, leg
     }
     specRefusals += 1;
   }
-  require(specRefusals === 12, "spec refusal fixture coverage");
+  require(specRefusals === 14, "spec refusal fixture coverage");
 
   const legacyRow = legacy.vectors[0];
   const cases = [

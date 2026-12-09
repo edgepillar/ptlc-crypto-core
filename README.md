@@ -36,9 +36,18 @@ base-version tapscripts. It uses the pinned public secp256k1 operations.
 cargo test --offline
 ```
 
-The `tests/v1.json` fixture is a byte-for-byte copy from `zenon-ptlc-spec`
-revision `91c2522b7ba60b1720936ececb2a7b1d1e217a83`. Its SHA-256 is
-`0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571`.
+The `tests/v1.json` and `tests/nonce_boundaries_v1.json` fixtures are
+byte-for-byte copies from `zenon-ptlc-spec` revision
+[`b877a19`](https://github.com/edgepillar/zenon-ptlc-spec/tree/b877a1956485f4196b172e3c62a065e3c7ee9d2e/vectors).
+Their SHA-256 digests are
+`076896083259783b3e3a8181455d5e0b7c47962979ecbce64c5e549213a1f563` and
+`767e3414d76fb75509536c884631812e8066f8e00f0eb3882c8d43a5ead184d3`.
+The core tests check every refusal row whose check has a core entry point,
+and fail on an unknown check. The `extracted_witness` row and the nonce
+boundary rows go to the private recovery and nonce reduction steps in the
+unit tests. The previous fixture named revision `91c2522`, which the
+specification repository no longer contains. Its bytes match revisions
+`789fcce` through `a62e2cb`.
 The tests use public synthetic inputs. The Cargo Git dependency and registry
 packages must be available locally for the offline run. The committed
 `Cargo.lock`, `wasm/Cargo.lock` and `ffi/Cargo.lock` files pin the complete
@@ -104,7 +113,7 @@ that fit the fixed-size ABI. Generate a separate corpus by adding
 `--spec-refusals` to `abi_vectors.py`, then pass `--spec-refusals` before the
 corpus path to the compiled driver. This covers six malformed 65-byte wires
 and a 64-byte completion with a mismatched nonce.
-The [published v1 fixture](https://github.com/edgepillar/zenon-ptlc-spec/blob/91c2522b7ba60b1720936ececb2a7b1d1e217a83/vectors/v1.json)
+The [published v1 fixture](https://github.com/edgepillar/zenon-ptlc-spec/blob/b877a1956485f4196b172e3c62a065e3c7ee9d2e/vectors/v1.json)
 supplies the exact bytes used by the drivers.
 
 Run the three callers against a local macOS build from the repository root.

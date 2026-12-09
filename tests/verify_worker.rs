@@ -24,7 +24,7 @@ fn read_fixture(raw: &[u8], digest: &str) -> Value {
 fn v1_fixture() -> Value {
     read_fixture(
         V1_FIXTURE,
-        "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571",
+        "076896083259783b3e3a8181455d5e0b7c47962979ecbce64c5e549213a1f563",
     )
 }
 

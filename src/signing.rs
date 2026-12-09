@@ -153,4 +153,42 @@ mod tests {
         let (nonce, _, _) = adapted_nonce(&order_plus_one, &adaptor).unwrap();
         assert_eq!(nonce, Scalar::<Secret, NonZero>::one());
     }
+
+    #[test]
+    fn nonce_reduction_matches_the_spec_boundary_vectors() {
+        use crate::test_vectors::{bytes, nonce_boundaries};
+
+        let suite = nonce_boundaries();
+        let adaptor = AdaptorPoint::from_bytes(bytes(&suite["adaptor_point"])).unwrap();
+        let rows = suite["cases"].as_array().unwrap();
+        for row in rows {
+            let outcome = adapted_nonce(&bytes(&row["nonce_hash"]), &adaptor);
+            match row["error"].as_str() {
+                Some("zero_nonce") => {
+                    assert_eq!(
+                        outcome.err(),
+                        Some(SigningError::ZeroNonce),
+                        "{}",
+                        row["id"]
+                    )
+                }
+                Some("infinity") => assert_eq!(
+                    outcome.err(),
+                    Some(SigningError::AdaptedPointAtInfinity),
+                    "{}",
+                    row["id"]
+                ),
+                Some(other) => panic!("unexpected nonce boundary error {other}"),
+                None => {
+                    let (nonce, point, needs_negation) = outcome.unwrap();
+                    let expected = bytes::<32>(&row["nonce_scalar"]);
+                    assert_eq!(nonce.to_bytes(), expected, "{}", row["id"]);
+                    let mut adapted = [if needs_negation { 3 } else { 2 }; 33];
+                    adapted[1..].copy_from_slice(&point.to_xonly_bytes());
+                    assert_eq!(adapted, bytes::<33>(&row["adapted_nonce"]), "{}", row["id"]);
+                }
+            }
+        }
+        assert_eq!(rows.len(), 6);
+    }
 }

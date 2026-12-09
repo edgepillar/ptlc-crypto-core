@@ -140,7 +140,7 @@ def main():
     parser.add_argument("legacy_path")
     parser.add_argument("output_path", type=Path)
     args = parser.parse_args()
-    v1 = fixture(args.v1_path, "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571")
+    v1 = fixture(args.v1_path, "076896083259783b3e3a8181455d5e0b7c47962979ecbce64c5e549213a1f563")
     if args.spec_refusals:
         data = spec_refusal_cases(v1)
     else:

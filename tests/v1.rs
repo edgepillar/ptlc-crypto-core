@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 const VECTORS: &[u8] = include_bytes!("v1.json");
 
 fn vectors() -> Value {
-    let expected = "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571";
+    let expected = "076896083259783b3e3a8181455d5e0b7c47962979ecbce64c5e549213a1f563";
     assert_eq!(format!("{:x}", Sha256::digest(VECTORS)), expected);
     let vectors: Value = serde_json::from_slice(VECTORS).unwrap();
     assert_eq!(vectors["schema"], "zenon-ptlc-adaptor-v1");
@@ -107,6 +107,7 @@ fn pre_signs_the_shared_v1_vectors_with_the_named_nonce_transcript() {
 fn shared_refusal_cases_at_core_entry_points() {
     let suite = vectors();
     let positives = suite["positive"].as_array().unwrap();
+    let base = |row: &Value| parameters(positives.iter().find(|v| v["id"] == row["base"]).unwrap());
     let mut checked = 0;
     for row in suite["negative"].as_array().unwrap() {
         let kind = row["check"].as_str().unwrap();
@@ -121,27 +122,42 @@ fn shared_refusal_cases_at_core_entry_points() {
                 CompletionSecret::from_mut_bytes(&mut input).err()
             }
             "completion" => {
-                let base = positives.iter().find(|v| v["id"] == row["base"]).unwrap();
-                let (pre, key, point, message) = parameters(base);
+                let (pre, key, point, message) = base(row);
                 let verified = pre.verify(&key, &point, &message).unwrap();
                 let signature = hex(&row["value"]);
                 let public_error = verified.verify_completion(&signature).err();
                 assert_eq!(public_error, verified.extract(&signature).err());
                 public_error
             }
-            _ => continue,
+            "message" => {
+                let (pre, key, point, _) = base(row);
+                <[u8; 32]>::try_from(hex(&row["value"]))
+                    .map_err(|_| Error::Length)
+                    .and_then(|message| pre.verify(&key, &point, &message).map(|_| ()))
+                    .err()
+            }
+            // The recovery step takes this scalar directly. A unit test in
+            // src/lib.rs checks it, because public extraction verifies the
+            // BIP340 signature first.
+            "extracted_witness" => continue,
+            // Ed25519 keys, NoM addresses, reclaim entries and schnorr_fun
+            // field records are checked by other layers.
+            "ed25519_key" | "nom_user_address" | "reclaim_entry" | "fields" => continue,
+            other => panic!("unexpected refusal check {other}"),
         };
         let expected = match row["error"].as_str().unwrap() {
             "length" => Error::Length,
             "prefix" | "point" => Error::Point,
             "scalar" => Error::Scalar,
+            "presignature" => Error::PreSignature,
             "nonce_mismatch" => Error::NonceMismatch,
+            "signature" => Error::Signature,
             other => panic!("unexpected refusal category {other}"),
         };
         assert_eq!(actual, Some(expected), "{}", row["id"]);
         checked += 1;
     }
-    assert_eq!(checked, 12);
+    assert_eq!(checked, 15);
 }
 
 #[test]
