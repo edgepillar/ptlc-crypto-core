@@ -37,7 +37,10 @@ The `tests/v1.json` fixture is a byte-for-byte copy from `zenon-ptlc-spec`
 revision `91c2522b7ba60b1720936ececb2a7b1d1e217a83`. Its SHA-256 is
 `0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571`.
 The tests use public synthetic inputs. The Cargo Git dependency and registry
-packages must be available locally for the offline run.
+packages must be available locally for the offline run. The committed
+`Cargo.lock`, `wasm/Cargo.lock` and `ffi/Cargo.lock` files pin the complete
+dependency graph of each crate. CI fetches them with `cargo fetch --locked`, so
+a dependency change needs a reviewed lock file update.
 
 The [native verification record](evidence/native.json) covers three tests,
 six positive rows, and twelve refusal rows at the typed core entry points.

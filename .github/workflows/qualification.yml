@@ -25,8 +25,8 @@ jobs:
       - name: Fetch the toolchain and build inputs
         run: |
           rustup toolchain install 1.100.0 --profile minimal --target wasm32-unknown-unknown
-          cargo +1.100.0 fetch
-          cargo +1.100.0 fetch --manifest-path wasm/Cargo.toml --target wasm32-unknown-unknown
+          cargo +1.100.0 fetch --locked
+          cargo +1.100.0 fetch --locked --manifest-path wasm/Cargo.toml --target wasm32-unknown-unknown
           cargo +1.100.0 install --locked --version '=0.2.130' wasm-bindgen-cli --root "$RUNNER_TEMP/wasm-bindgen-cli"
           sha256sum Cargo.lock wasm/Cargo.lock
           # Use the compiler pinned by the Console consumer.
@@ -153,7 +153,7 @@ jobs:
       - name: Fetch the toolchain and build inputs
         run: |
           rustup toolchain install 1.100.0 --profile minimal
-          cargo +1.100.0 fetch --manifest-path ffi/Cargo.toml
+          cargo +1.100.0 fetch --locked --manifest-path ffi/Cargo.toml
           shasum -a 256 ffi/Cargo.lock
       - name: Build the native ABI and run the three callers offline
         run: |
