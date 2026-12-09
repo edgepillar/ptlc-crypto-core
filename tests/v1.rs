@@ -60,8 +60,8 @@ fn shared_wire_completion_and_extraction() {
         assert_eq!(signature, bytes::<64>(&row["completed_signature"]));
         assert_eq!(verified.verify_completion(&signature), Ok(()));
         assert_eq!(
-            verified.extract(&signature).unwrap(),
-            bytes::<32>(&row["adaptor_scalar"])
+            verified.extract(&signature).unwrap().expose_secret(),
+            &bytes::<32>(&row["adaptor_scalar"])
         );
     }
 }
@@ -168,7 +168,10 @@ fn strict_context_and_witness_checks() {
         verified.verify_completion(&bad_signature),
         Err(Error::Signature)
     );
-    assert_eq!(verified.extract(&bad_signature), Err(Error::Signature));
+    assert_eq!(
+        verified.extract(&bad_signature).err(),
+        Some(Error::Signature)
+    );
 
     let mut invalid_scalar = [0xff; 32];
     assert!(matches!(
@@ -216,7 +219,7 @@ mod legacy {
         round::{PreparedRound, RoundError},
         verify_and_aggregate,
     };
-    use ptlc_crypto_core::{AdaptorPoint, CompletionSecret, Error, VerificationKey};
+    use ptlc_crypto_core::{AdaptorPoint, Error, VerificationKey};
     use serde_json::Value;
     use sha2::{Digest, Sha256};
 
@@ -258,8 +261,7 @@ mod legacy {
             let canonical = import_legacy(&legacy, &key, &point, &message).unwrap();
             let verified = canonical.verify(&key, &point, &message).unwrap();
             assert_eq!(export_legacy(&verified).unwrap(), legacy);
-            let mut witness = verified.extract(&signature).unwrap();
-            let secret = CompletionSecret::from_mut_bytes(&mut witness).unwrap();
+            let secret = verified.extract(&signature).unwrap();
             assert_eq!(verified.complete(&secret).unwrap(), signature);
 
             let mut other_message = message;

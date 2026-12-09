@@ -139,8 +139,7 @@ impl FixedUnlock {
     ) -> Result<CompletionSecret, UnlockError> {
         let witness = self.witness(call)?;
         let verified = pre.verify(entry_key, adaptor, &self.message)?;
-        let mut secret = verified.extract(witness)?;
-        Ok(CompletionSecret::from_mut_bytes(&mut secret)?)
+        Ok(verified.extract(witness)?)
     }
 
     /// Recover a witness from send fields already bound to an account signature.

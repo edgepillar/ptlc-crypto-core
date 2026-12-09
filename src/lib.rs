@@ -102,6 +102,12 @@ impl CompletionSecret {
         Scalar::<Secret, NonZero>::from_bytes(*bytes).ok_or(Error::Scalar)?;
         Ok(Self(bytes))
     }
+
+    /// Borrow the witness bytes for an explicit export.
+    /// Any copy made from them is the caller's to wipe.
+    pub fn expose_secret(&self) -> &[u8; 32] {
+        &self.0
+    }
 }
 
 /// A decoded canonical v1 wire value. Verification binds it to a context.
@@ -203,11 +209,18 @@ impl VerifiedPreSignature<'_> {
     }
 
     /// Recover the witness disclosed by a valid matching BIP340 signature.
-    pub fn extract(&self, bytes: &[u8]) -> Result<[u8; 32], Error> {
+    /// The witness is returned in an owned buffer that is wiped on drop.
+    pub fn extract(&self, bytes: &[u8]) -> Result<CompletionSecret, Error> {
         let signature = self.validate_completion(bytes)?;
+        self.recover_witness(&signature)
+    }
+
+    /// Recover `t = s - s_hat` (negated with the nonce) and require `t*G = T`.
+    /// A zero difference fails this check because the adaptor point is finite.
+    fn recover_witness(&self, signature: &Signature) -> Result<CompletionSecret, Error> {
         Schnorr::<Sha256>::verify_only()
-            .recover_decryption_key(&self.adaptor.0, &self.pre.0, &signature)
-            .map(|scalar| scalar.to_bytes())
+            .recover_decryption_key(&self.adaptor.0, &self.pre.0, signature)
+            .map(|scalar| CompletionSecret(Zeroizing::new(scalar.to_bytes())))
             .ok_or(Error::Witness)
     }
 }

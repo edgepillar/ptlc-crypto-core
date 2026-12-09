@@ -167,8 +167,8 @@ pub fn extract_v1(
     let (key, point, digest) = context(public_key, adaptor_point, message).map_err(JsError::new)?;
     let signature = fixed::<SIGNATURE_BYTES>(signature).map_err(JsError::new)?;
     let verified = pre.verify(&key, &point, &digest).map_err(core_error)?;
-    let witness = Zeroizing::new(verified.extract(&signature).map_err(core_error)?);
-    Ok(Uint8Array::from(witness.as_slice()))
+    let witness = verified.extract(&signature).map_err(core_error)?;
+    Ok(Uint8Array::from(witness.expose_secret().as_slice()))
 }
 
 /// Return true for a canonical pre-signature verified in the given context.

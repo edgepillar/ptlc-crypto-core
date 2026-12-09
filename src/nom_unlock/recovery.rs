@@ -2,8 +2,8 @@
 
 use super::{FixedUnlock, UnlockCall, UnlockError, require_zero_unlock_amount};
 use crate::{
-    AdaptorPoint, CompletionSecret, PreSignature, SIGNATURE_BYTES, VerificationKey,
-    VerifiedPreSignature, nom_original::VerifiedOriginalSend, nom_send::VerifiedUserSend,
+    AdaptorPoint, PreSignature, SIGNATURE_BYTES, VerificationKey, VerifiedPreSignature,
+    nom_original::VerifiedOriginalSend, nom_send::VerifiedUserSend,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -136,11 +136,9 @@ impl<'a> FixedRecovery<'a> {
     ) -> Result<[u8; SIGNATURE_BYTES], RecoveryError> {
         require_zero_unlock_amount(amount).map_err(RecoveryError::Short)?;
         let signature = self.short.witness(call).map_err(RecoveryError::Short)?;
-        let mut bytes = self
+        let witness = self
             .short_pre
             .extract(signature)
-            .map_err(|error| RecoveryError::Short(error.into()))?;
-        let witness = CompletionSecret::from_mut_bytes(&mut bytes)
             .map_err(|error| RecoveryError::Short(error.into()))?;
         self.long_pre
             .complete(&witness)

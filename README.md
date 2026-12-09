@@ -9,7 +9,10 @@ that context for completion and extraction.
 
 The library uses the pinned `schnorr_fun` implementation and forbids unsafe
 code in its own source. `CompletionSecret::from_mut_bytes` clears its caller
-buffer and keeps its owned bytes in a `Zeroizing` wrapper. The dependency's
+buffer and keeps its owned bytes in a `Zeroizing` wrapper.
+`VerifiedPreSignature::extract` returns the recovered witness in the same
+type, so it can complete another leg without a bare copy. `expose_secret`
+borrows the bytes for an explicit export. The dependency's
 scalar type is copyable and the prototype has no guarantee for its internal
 temporary copies. Application and core use remain **NO-GO** pending independent
 review.
