@@ -464,12 +464,14 @@ compiler libraries for the generated disposal method. The archive includes
 both repository licenses and the third-party notices.
 
 Build the `wasm` consumer with the WebAssembly target installed and the
-matching `wasm-bindgen` 0.2.130 CLI available.
+matching `wasm-bindgen` 0.2.130 CLI available. The package uses the release
+profile in `wasm/Cargo.toml`. With Rust 1.100.0 it is about 185 KB, against
+1.58 MB for a debug build, and verifies a completion about 15 times faster.
 
 ```sh
-cargo build --offline --manifest-path wasm/Cargo.toml --target wasm32-unknown-unknown
-wasm-bindgen --target web --out-dir wasm/pkg --out-name ptlc_crypto_core \
-  wasm/target/wasm32-unknown-unknown/debug/ptlc_crypto_core_web.wasm
+cargo build --offline --release --manifest-path wasm/Cargo.toml --target wasm32-unknown-unknown
+wasm-bindgen --target web --remove-name-section --out-dir wasm/pkg --out-name ptlc_crypto_core \
+  wasm/target/wasm32-unknown-unknown/release/ptlc_crypto_core_web.wasm
 node wasm/tests/smoke.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm \
   tests/v1.json tests/musig2_public_v1.json tests/nom_send_v1.json tests/nom_original_v1.json
 ```

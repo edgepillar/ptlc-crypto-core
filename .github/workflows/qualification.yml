@@ -49,9 +49,10 @@ jobs:
             --remap-path-prefix "${CARGO_HOME:-$HOME/.cargo}=dependencies" \
             --remap-path-prefix "$RUNNER_TEMP=build")"
           export CARGO_ENCODED_RUSTFLAGS
-          cargo +1.100.0 build --locked --offline --manifest-path wasm/Cargo.toml --target wasm32-unknown-unknown
-          "$RUNNER_TEMP/wasm-bindgen-cli/bin/wasm-bindgen" --target web --out-dir wasm/pkg --out-name ptlc_crypto_core \
-            wasm/target/wasm32-unknown-unknown/debug/ptlc_crypto_core_web.wasm
+          cargo +1.100.0 build --locked --offline --release --manifest-path wasm/Cargo.toml --target wasm32-unknown-unknown
+          "$RUNNER_TEMP/wasm-bindgen-cli/bin/wasm-bindgen" --target web --remove-name-section \
+            --out-dir wasm/pkg --out-name ptlc_crypto_core \
+            wasm/target/wasm32-unknown-unknown/release/ptlc_crypto_core_web.wasm
           node wasm/tests/smoke.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm \
             tests/v1.json tests/musig2_public_v1.json tests/nom_send_v1.json tests/nom_original_v1.json
           node wasm/tests/signing.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm tests/v1.json
