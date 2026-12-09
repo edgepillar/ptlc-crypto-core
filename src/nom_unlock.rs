@@ -8,8 +8,8 @@ use crate::{AdaptorPoint, CompletionSecret, Error, PreSignature, VerificationKey
 pub mod recovery;
 
 pub const PTLC_CONTRACT: [u8; 20] = [
-    0x01, 0xb3, 0xb6, 0xe5, 0xad, 0xcb, 0x4c, 0x15, 0xff, 0x06,
-    0x31, 0x8c, 0x63, 0x18, 0xc6, 0x31, 0x8c, 0x63, 0x18, 0xc6,
+    0x01, 0xb3, 0xb6, 0xe5, 0xad, 0xcb, 0x4c, 0x15, 0xff, 0x06, 0x31, 0x8c, 0x63, 0x18, 0xc6, 0x31,
+    0x8c, 0x63, 0x18, 0xc6,
 ];
 const BIP340_POINT_TYPE: u8 = 1;
 const UNLOCK: [u8; 4] = [0xd3, 0x37, 0x91, 0xd3];
@@ -63,7 +63,11 @@ fn require_zero_unlock_amount(amount: &[u8; 32]) -> Result<(), UnlockError> {
 }
 
 impl FixedUnlock {
-    pub fn new(chain_id: u64, entry_id: [u8; 32], destination: [u8; 20]) -> Result<Self, UnlockError> {
+    pub fn new(
+        chain_id: u64,
+        entry_id: [u8; 32],
+        destination: [u8; 20],
+    ) -> Result<Self, UnlockError> {
         if destination[0] != 0 || destination == [0; 20] {
             return Err(UnlockError::Destination);
         }
@@ -74,7 +78,12 @@ impl FixedUnlock {
         hash.update([BIP340_POINT_TYPE]);
         hash.update(entry_id);
         hash.update(destination);
-        Ok(Self { chain_id, entry_id, destination, message: hash.finalize().into() })
+        Ok(Self {
+            chain_id,
+            entry_id,
+            destination,
+            message: hash.finalize().into(),
+        })
     }
 
     pub fn message(&self) -> &[u8; 32] {
@@ -93,7 +102,10 @@ impl FixedUnlock {
             s if s == UNLOCK && args.len() == 5 * WORD_BYTES => (&call.sender[..], WORD_BYTES),
             s if s == PROXY_UNLOCK && args.len() == 6 * WORD_BYTES => {
                 let address_start = 2 * WORD_BYTES - self.destination.len();
-                if args[WORD_BYTES..address_start].iter().any(|byte| *byte != 0) {
+                if args[WORD_BYTES..address_start]
+                    .iter()
+                    .any(|byte| *byte != 0)
+                {
                     return Err(UnlockError::Encoding);
                 }
                 (&args[address_start..2 * WORD_BYTES], 2 * WORD_BYTES)

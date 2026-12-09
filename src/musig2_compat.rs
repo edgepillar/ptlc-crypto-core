@@ -9,8 +9,7 @@ use musig2::{
 };
 
 use crate::{
-    AdaptorPoint, Error, PRESIGNATURE_BYTES, PreSignature, VerificationKey,
-    VerifiedPreSignature,
+    AdaptorPoint, Error, PRESIGNATURE_BYTES, PreSignature, VerificationKey, VerifiedPreSignature,
 };
 
 pub mod round;
@@ -50,7 +49,9 @@ pub fn import_legacy(
 }
 
 /// Convert a verified v1 signature to the explicitly selected legacy wire.
-pub fn export_legacy(verified: &VerifiedPreSignature<'_>) -> Result<[u8; PRESIGNATURE_BYTES], Error> {
+pub fn export_legacy(
+    verified: &VerifiedPreSignature<'_>,
+) -> Result<[u8; PRESIGNATURE_BYTES], Error> {
     let (public, encryption) = points(verified.key, verified.adaptor)?;
     let encoded = verified.pre.to_bytes();
     let adapted = Point::from_slice(&encoded[..33]).map_err(|_| Error::Point)?;
@@ -117,8 +118,8 @@ fn checked_group(
             .with_taproot_tweak(&root)
             .map_err(|_| AggregateError::GroupKey)?,
     };
-    let (expected, encryption) = points(context.expected_key, context.adaptor_point)
-        .map_err(AggregateError::Conversion)?;
+    let (expected, encryption) =
+        points(context.expected_key, context.adaptor_point).map_err(AggregateError::Conversion)?;
     let group_key: Point = keys.aggregated_pubkey();
     if group_key.serialize_xonly() != expected.serialize_xonly() {
         return Err(AggregateError::UnexpectedGroupKey);

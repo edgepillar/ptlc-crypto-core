@@ -6,7 +6,10 @@ use alloc::vec::Vec;
 use prost::Message;
 use sha2::{Digest, Sha256};
 
-use crate::{nom_send::{SendError, UserSend}, nom_unlock::UnlockCall};
+use crate::{
+    nom_send::{SendError, UserSend},
+    nom_unlock::UnlockCall,
+};
 
 pub const MAX_ORIGINAL_BYTES: usize = 8192;
 
@@ -172,7 +175,9 @@ pub fn verify_original_send<'a>(
     }
     let momentum = wire.momentum.as_ref().ok_or(OriginalError::Encoding)?;
     let _: [u8; 32] = wrapped(&wire.changes_hash)?;
-    let amount_start = 32usize.checked_sub(wire.amount.len()).ok_or(OriginalError::Encoding)?;
+    let amount_start = 32usize
+        .checked_sub(wire.amount.len())
+        .ok_or(OriginalError::Encoding)?;
     let mut amount = [0; 32];
     amount[amount_start..].copy_from_slice(&wire.amount);
     let send = UserSend {

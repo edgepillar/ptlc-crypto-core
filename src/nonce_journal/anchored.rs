@@ -1,6 +1,5 @@
 //! Host nonce-use records checked against an independently retained log.
 
-use sha2::{Digest, Sha256};
 use super::std::{
     collections::BTreeSet,
     fs::{self, File, Metadata, OpenOptions, TryLockError},
@@ -9,6 +8,7 @@ use super::std::{
     path::{Path, PathBuf},
     vec::Vec,
 };
+use sha2::{Digest, Sha256};
 
 use super::{JournalDirectory, NonceUseError, nonce_identity};
 use crate::musig2_compat::round::RevealedRound;
@@ -76,13 +76,18 @@ impl LockedLog {
             Err(TryLockError::WouldBlock) => return Err(AnchorError::Busy),
             Err(TryLockError::Error(error)) => return Err(error.into()),
         }
-        let log = Self { directory, path, file };
+        let log = Self {
+            directory,
+            path,
+            file,
+        };
         log.check_path()?;
         Ok(log)
     }
 
     fn check_path(&self) -> Result<Metadata, AnchorError> {
-        self.directory.check(&fs::symlink_metadata(&self.directory.path)?)?;
+        self.directory
+            .check(&fs::symlink_metadata(&self.directory.path)?)?;
         let stored = fs::symlink_metadata(&self.path)?;
         let opened = self.file.metadata()?;
         if !private_log(&stored) || (stored.dev(), stored.ino()) != (opened.dev(), opened.ino()) {
@@ -102,7 +107,8 @@ impl LockedLog {
         let mut file = &self.file;
         file.seek(SeekFrom::Start(0))?;
         let mut bytes = Vec::new();
-        file.take((MAX_LOG_BYTES + 1) as u64).read_to_end(&mut bytes)?;
+        file.take((MAX_LOG_BYTES + 1) as u64)
+            .read_to_end(&mut bytes)?;
         if bytes.len() > MAX_LOG_BYTES {
             return Err(AnchorError::Capacity);
         }
@@ -117,7 +123,11 @@ impl LockedLog {
     }
 }
 
-fn lock_pair(primary: &Path, anchor: &Path, create: bool) -> Result<(LockedLog, LockedLog), AnchorError> {
+fn lock_pair(
+    primary: &Path,
+    anchor: &Path,
+    create: bool,
+) -> Result<(LockedLog, LockedLog), AnchorError> {
     let primary = JournalDirectory::open(primary)?;
     let anchor = JournalDirectory::open(anchor)?;
     let primary_path = fs::canonicalize(&primary.path)?;
@@ -125,12 +135,16 @@ fn lock_pair(primary: &Path, anchor: &Path, create: bool) -> Result<(LockedLog, 
     if primary_path.starts_with(&anchor_path) || anchor_path.starts_with(&primary_path) {
         return Err(AnchorError::DirectoryOverlap);
     }
-    if create && (fs::read_dir(&primary.path)?.next().is_some()
-        || fs::read_dir(&anchor.path)?.next().is_some())
+    if create
+        && (fs::read_dir(&primary.path)?.next().is_some()
+            || fs::read_dir(&anchor.path)?.next().is_some())
     {
         return Err(AnchorError::DirectoryNotEmpty);
     }
-    Ok((LockedLog::acquire(primary, create)?, LockedLog::acquire(anchor, create)?))
+    Ok((
+        LockedLog::acquire(primary, create)?,
+        LockedLog::acquire(anchor, create)?,
+    ))
 }
 
 fn header(pool: &[u8; 32]) -> [u8; HEADER_BYTES] {
@@ -156,17 +170,24 @@ struct History {
 
 impl History {
     fn empty(header: &[u8; HEADER_BYTES]) -> Self {
-        Self { used: BTreeSet::new(), tail: Sha256::digest(header).into() }
+        Self {
+            used: BTreeSet::new(),
+            tail: Sha256::digest(header).into(),
+        }
     }
 
     fn validate(bytes: &[u8], header: &[u8; HEADER_BYTES]) -> Result<Self, AnchorError> {
-        let entries = bytes.strip_prefix(header.as_slice()).ok_or(AnchorError::InvalidLog)?;
+        let entries = bytes
+            .strip_prefix(header.as_slice())
+            .ok_or(AnchorError::InvalidLog)?;
         if entries.len() % RECORD_BYTES != 0 {
             return Err(AnchorError::InvalidLog);
         }
         let mut history = Self::empty(header);
         for entry in entries.chunks_exact(RECORD_BYTES) {
-            let identity: [u8; 32] = entry[..32].try_into().map_err(|_| AnchorError::InvalidLog)?;
+            let identity: [u8; 32] = entry[..32]
+                .try_into()
+                .map_err(|_| AnchorError::InvalidLog)?;
             history.tail = record_digest(&history.tail, &identity, &entry[32..64]);
             if history.tail != entry[64..] || !history.used.insert(identity) {
                 return Err(AnchorError::InvalidLog);
@@ -196,7 +217,12 @@ impl AnchoredNonceJournal {
         anchor.append(&header)?;
         primary.directory.file.sync_all()?;
         anchor.directory.file.sync_all()?;
-        Ok(Self { primary, anchor, history: History::empty(&header), poisoned: false })
+        Ok(Self {
+            primary,
+            anchor,
+            history: History::empty(&header),
+            poisoned: false,
+        })
     }
 
     /// Open both existing logs and refuse any divergent history.
@@ -207,13 +233,22 @@ impl AnchoredNonceJournal {
             return Err(AnchorError::Diverged);
         }
         let history = History::validate(&bytes, &header(pool))?;
-        Ok(Self { primary, anchor, history, poisoned: false })
+        Ok(Self {
+            primary,
+            anchor,
+            history,
+            poisoned: false,
+        })
     }
 
     /// Append a verified suffix to a lagging copy while holding both locks.
     /// Both existing histories must be valid for the supplied pool. Divergent
     /// history and partial records require separate handling.
-    pub fn reconcile_prefix(primary: &Path, anchor: &Path, pool: &[u8; 32]) -> Result<(), AnchorError> {
+    pub fn reconcile_prefix(
+        primary: &Path,
+        anchor: &Path,
+        pool: &[u8; 32],
+    ) -> Result<(), AnchorError> {
         let (mut primary, mut anchor) = lock_pair(primary, anchor, false)?;
         let local = primary.read()?;
         let checkpoint = anchor.read()?;
@@ -228,7 +263,9 @@ impl AnchoredNonceJournal {
         } else {
             (&mut anchor, checkpoint, primary, local)
         };
-        let suffix = longer.strip_prefix(shorter.as_slice()).ok_or(AnchorError::Diverged)?;
+        let suffix = longer
+            .strip_prefix(shorter.as_slice())
+            .ok_or(AnchorError::Diverged)?;
         lagging.check_size(shorter.len())?;
         current.check_size(longer.len())?;
         lagging.append(suffix)?;

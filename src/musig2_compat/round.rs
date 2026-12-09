@@ -51,7 +51,8 @@ impl<'a> PreparedRound<'a> {
             if !seen.insert(key) {
                 return Err(RoundError::DuplicateSigner);
             }
-            let point = Point::from_slice(key).map_err(|_| AggregateError::ParticipantKey(index))?;
+            let point =
+                Point::from_slice(key).map_err(|_| AggregateError::ParticipantKey(index))?;
             if &point.serialize() != key {
                 return Err(AggregateError::ParticipantKey(index).into());
             }
@@ -76,7 +77,11 @@ impl<'a> PreparedRound<'a> {
         for key in ordered_keys {
             hash.update(key);
         }
-        Ok(Self { ordered_keys, context, digest: hash.finalize().into() })
+        Ok(Self {
+            ordered_keys,
+            context,
+            digest: hash.finalize().into(),
+        })
     }
 
     pub fn nonce_commitment(
@@ -106,7 +111,10 @@ impl<'a> PreparedRound<'a> {
         if !commitments.iter().all(|value| seen.insert(value)) {
             return Err(RoundError::DuplicateCommitment);
         }
-        Ok(CommittedRound { prepared: self, commitments: commitments.to_vec() })
+        Ok(CommittedRound {
+            prepared: self,
+            commitments: commitments.to_vec(),
+        })
     }
 }
 
@@ -162,9 +170,19 @@ impl RevealedRound<'_> {
         if partials.len() != self.nonces.len() {
             return Err(RoundError::SignerCount);
         }
-        let contributions: Vec<_> = self.nonces.iter().zip(partials)
-            .map(|(&nonce, &partial_signature)| PublicContribution { nonce, partial_signature })
+        let contributions: Vec<_> = self
+            .nonces
+            .iter()
+            .zip(partials)
+            .map(|(&nonce, &partial_signature)| PublicContribution {
+                nonce,
+                partial_signature,
+            })
             .collect();
-        Ok(verify_and_aggregate(self.prepared.ordered_keys, &contributions, &self.prepared.context)?)
+        Ok(verify_and_aggregate(
+            self.prepared.ordered_keys,
+            &contributions,
+            &self.prepared.context,
+        )?)
     }
 }

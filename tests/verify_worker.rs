@@ -22,11 +22,17 @@ fn read_fixture(raw: &[u8], digest: &str) -> Value {
 }
 
 fn v1_fixture() -> Value {
-    read_fixture(V1_FIXTURE, "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571")
+    read_fixture(
+        V1_FIXTURE,
+        "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571",
+    )
 }
 
 fn musig2_fixture() -> Value {
-    read_fixture(MUSIG2_FIXTURE, "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3")
+    read_fixture(
+        MUSIG2_FIXTURE,
+        "21fab5388fe1bcf125ecac18282f1a6d7fcc7d9710cc678f1cfbac4ce45db1e3",
+    )
 }
 
 fn bytes<const N: usize>(field: &Value) -> [u8; N] {
@@ -92,7 +98,11 @@ fn process_accepts_six_v1_and_two_legacy_vectors() {
         assert_eq!(&reply[2..], &expected.to_bytes());
         let returned = PreSignature::from_bytes(&reply[2..]).unwrap();
         let verified = returned.verify(&key, &point, &message).unwrap();
-        assert!(verified.extract(&bytes::<64>(&row["completed_signature"])).is_ok());
+        assert!(
+            verified
+                .extract(&bytes::<64>(&row["completed_signature"]))
+                .is_ok()
+        );
     }
 }
 
@@ -115,7 +125,10 @@ fn process_verifies_public_completions_for_the_selected_pre_signature() {
     let signature: [u8; 64] = bytes(&row["completed_signature"]);
     let mut wrong_signature = signature;
     wrong_signature[63] ^= 1;
-    assert_eq!(exchange(&completion_envelope(row, &wire, &wrong_signature)), [1, 1]);
+    assert_eq!(
+        exchange(&completion_envelope(row, &wire, &wrong_signature)),
+        [1, 1]
+    );
 
     let mut wrong_message = completion_envelope(row, &wire, &signature);
     wrong_message[67] ^= 1;
@@ -129,7 +142,11 @@ fn process_verifies_public_completions_for_the_selected_pre_signature() {
     auxiliary[0] ^= 1;
     let other_pre = signer.pre_sign(&adaptor, &message, &auxiliary).unwrap();
     let key = signer.verification_key();
-    let other = other_pre.verify(&key, &adaptor, &message).unwrap().complete(&witness).unwrap();
+    let other = other_pre
+        .verify(&key, &adaptor, &message)
+        .unwrap()
+        .complete(&witness)
+        .unwrap();
     assert_ne!(&other[..32], &signature[..32]);
     assert_eq!(
         exchange(&completion_envelope(row, &other_pre.to_bytes(), &other)),
@@ -142,7 +159,11 @@ fn process_verifies_public_completions_for_the_selected_pre_signature() {
 fn process_refuses_completion_frames_with_the_wrong_length() {
     let fixtures = v1_fixture();
     let row = &fixtures["positive"][0];
-    let mut request = completion_envelope(row, &bytes(&row["wire"]), &bytes(&row["completed_signature"]));
+    let mut request = completion_envelope(
+        row,
+        &bytes(&row["wire"]),
+        &bytes(&row["completed_signature"]),
+    );
     assert_eq!(request.len(), 228);
     for length in [1, 163, 164, 165, 227] {
         assert_eq!(exchange(&request[..length]), [1, 1]);

@@ -4,8 +4,9 @@ use schnorr_fun::{
     Message, Schnorr,
     adaptor::EncryptedSignature,
     fun::{
-        G, Point, Scalar, g, s,
+        G, Point, Scalar, g,
         marker::{EvenY, NonZero, Public, Secret},
+        s,
     },
 };
 use sha2::{Digest, Sha256};
@@ -39,7 +40,9 @@ impl SigningKey {
 
     /// Derive the BIP340 x-only verification key.
     pub fn verification_key(&self) -> VerificationKey {
-        let (_, public) = Schnorr::<Sha256>::verify_only().new_keypair(self.scalar()).as_tuple();
+        let (_, public) = Schnorr::<Sha256>::verify_only()
+            .new_keypair(self.scalar())
+            .as_tuple();
         VerificationKey(public)
     }
 
@@ -71,12 +74,19 @@ impl SigningKey {
         }
         let digest = Zeroizing::new(tagged(
             b"Zenon/PTLC/v1/adaptor/nonce",
-            &[&masked[..], &public.to_xonly_bytes(), &adaptor.0.to_bytes(), message],
+            &[
+                &masked[..],
+                &public.to_xonly_bytes(),
+                &adaptor.0.to_bytes(),
+                message,
+            ],
         ));
         let (mut nonce, point, needs_negation) = adapted_nonce(&digest, adaptor)?;
         nonce.conditional_negate(needs_negation);
         let challenge = schnorr.challenge(&point, &public, Message::raw(message));
-        let pre = s!(nonce + challenge * secret).non_zero().ok_or(SigningError::ZeroPreSignature)?;
+        let pre = s!(nonce + challenge * secret)
+            .non_zero()
+            .ok_or(SigningError::ZeroPreSignature)?;
         let signature = PreSignature(EncryptedSignature {
             R: point,
             s_hat: pre.public().mark_zero(),
@@ -102,8 +112,10 @@ fn adapted_nonce(
     adaptor: &AdaptorPoint,
 ) -> Result<(Scalar<Secret, NonZero>, Point<EvenY, Public>, bool), SigningError> {
     let nonce = Scalar::<Secret, _>::from_bytes_mod_order(*digest)
-        .non_zero().ok_or(SigningError::ZeroNonce)?;
-    let adapted = g!(nonce * G + { adaptor.0 }).non_zero()
+        .non_zero()
+        .ok_or(SigningError::ZeroNonce)?;
+    let adapted = g!(nonce * G + { adaptor.0 })
+        .non_zero()
         .ok_or(SigningError::AdaptedPointAtInfinity)?;
     let (point, needs_negation) = adapted.into_point_with_even_y();
     Ok((nonce, point.public(), needs_negation))
@@ -118,16 +130,24 @@ mod tests {
         let adaptor = AdaptorPoint(G.normalize());
         let zero = [0; 32];
         let order = [
-            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe,
-            0xba, 0xae, 0xdc, 0xe6, 0xaf, 0x48, 0xa0, 0x3b,
-            0xbf, 0xd2, 0x5e, 0x8c, 0xd0, 0x36, 0x41, 0x41,
+            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+            0xff, 0xfe, 0xba, 0xae, 0xdc, 0xe6, 0xaf, 0x48, 0xa0, 0x3b, 0xbf, 0xd2, 0x5e, 0x8c,
+            0xd0, 0x36, 0x41, 0x41,
         ];
-        assert_eq!(adapted_nonce(&zero, &adaptor).err(), Some(SigningError::ZeroNonce));
-        assert_eq!(adapted_nonce(&order, &adaptor).err(), Some(SigningError::ZeroNonce));
+        assert_eq!(
+            adapted_nonce(&zero, &adaptor).err(),
+            Some(SigningError::ZeroNonce)
+        );
+        assert_eq!(
+            adapted_nonce(&order, &adaptor).err(),
+            Some(SigningError::ZeroNonce)
+        );
         let mut negative_one = order;
         negative_one[31] -= 1;
-        assert_eq!(adapted_nonce(&negative_one, &adaptor).err(), Some(SigningError::AdaptedPointAtInfinity));
+        assert_eq!(
+            adapted_nonce(&negative_one, &adaptor).err(),
+            Some(SigningError::AdaptedPointAtInfinity)
+        );
         let mut order_plus_one = order;
         order_plus_one[31] += 1;
         let (nonce, _, _) = adapted_nonce(&order_plus_one, &adaptor).unwrap();

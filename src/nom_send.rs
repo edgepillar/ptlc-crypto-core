@@ -113,12 +113,16 @@ impl<'a> AccountBlock<'a> {
         public_key: &[u8; 32],
         signature: &[u8; 64],
     ) -> Result<VerifiedUserSend<'a>, SendError> {
-        if self.version != 1 || self.block_type != USER_SEND || self.from_block_hash != [0; 32]
-            || !self.descendant_hashes.is_empty() || self.data.len() > MAX_DATA_BYTES
+        if self.version != 1
+            || self.block_type != USER_SEND
+            || self.from_block_hash != [0; 32]
+            || !self.descendant_hashes.is_empty()
+            || self.data.len() > MAX_DATA_BYTES
         {
             return Err(SendError::Profile);
         }
-        let hash = self.verify_user_signature(selected_hash, advertised_hash, public_key, signature)?;
+        let hash =
+            self.verify_user_signature(selected_hash, advertised_hash, public_key, signature)?;
         Ok(VerifiedUserSend {
             hash,
             height: self.height,
@@ -141,13 +145,19 @@ impl<'a> AccountBlock<'a> {
         public_key: &[u8; 32],
         signature: &[u8; 64],
     ) -> Result<(), SendError> {
-        if self.version != 1 || self.block_type != USER_RECEIVE || self.from_block_hash == [0; 32]
-            || !self.descendant_hashes.is_empty() || !self.data.is_empty() || self.amount != [0; 32]
-            || self.token != [0; 10] || self.destination != [0; 20]
+        if self.version != 1
+            || self.block_type != USER_RECEIVE
+            || self.from_block_hash == [0; 32]
+            || !self.descendant_hashes.is_empty()
+            || !self.data.is_empty()
+            || self.amount != [0; 32]
+            || self.token != [0; 10]
+            || self.destination != [0; 20]
         {
             return Err(SendError::Profile);
         }
-        self.verify_user_signature(selected_hash, advertised_hash, public_key, signature).map(|_| ())
+        self.verify_user_signature(selected_hash, advertised_hash, public_key, signature)
+            .map(|_| ())
     }
 
     fn verify_user_signature(
@@ -166,7 +176,8 @@ impl<'a> AccountBlock<'a> {
             return Err(SendError::Sender);
         }
         let key = VerifyingKey::from_bytes(public_key).map_err(|_| SendError::Signature)?;
-        key.verify_strict(&hash, &Signature::from_bytes(signature)).map_err(|_| SendError::Signature)?;
+        key.verify_strict(&hash, &Signature::from_bytes(signature))
+            .map_err(|_| SendError::Signature)?;
         Ok(hash)
     }
 }

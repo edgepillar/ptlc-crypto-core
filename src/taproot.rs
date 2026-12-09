@@ -1,6 +1,9 @@
 //! Public BIP341 commitments to two base-version tapscript leaves.
 
-use schnorr_fun::fun::{G, Point, Scalar, g, marker::{EvenY, NonZero, Public, Zero}};
+use schnorr_fun::fun::{
+    G, Point, Scalar, g,
+    marker::{EvenY, NonZero, Public, Zero},
+};
 use sha2::{Digest, Sha256};
 
 use crate::Error;
@@ -18,8 +21,13 @@ pub struct TwoLeafCommitment {
 
 impl TwoLeafCommitment {
     /// Commit to both public scripts using the even-Y lift of the internal key.
-    pub fn new(internal_key: [u8; 32], first_script: &[u8], second_script: &[u8]) -> Result<Self, Error> {
-        let internal: Point<EvenY, Public, NonZero> = Point::from_xonly_bytes(internal_key).ok_or(Error::Point)?;
+    pub fn new(
+        internal_key: [u8; 32],
+        first_script: &[u8],
+        second_script: &[u8],
+    ) -> Result<Self, Error> {
+        let internal: Point<EvenY, Public, NonZero> =
+            Point::from_xonly_bytes(internal_key).ok_or(Error::Point)?;
         let leaf_hashes = [tapleaf_hash(first_script), tapleaf_hash(second_script)];
         let mut ordered = leaf_hashes;
         ordered.sort_unstable();
@@ -31,9 +39,18 @@ impl TwoLeafCommitment {
         let mut tweak_hash = tagged(b"TapTweak");
         tweak_hash.update(internal_key);
         tweak_hash.update(merkle_root);
-        let tweak = Scalar::<Public, Zero>::from_bytes(tweak_hash.finalize().into()).ok_or(Error::Scalar)?;
-        let output = g!(internal + tweak * G).normalize().non_zero().ok_or(Error::Point)?;
-        Ok(Self { internal_key, leaf_hashes, merkle_root, compressed_output: output.to_bytes() })
+        let tweak = Scalar::<Public, Zero>::from_bytes(tweak_hash.finalize().into())
+            .ok_or(Error::Scalar)?;
+        let output = g!(internal + tweak * G)
+            .normalize()
+            .non_zero()
+            .ok_or(Error::Point)?;
+        Ok(Self {
+            internal_key,
+            leaf_hashes,
+            merkle_root,
+            compressed_output: output.to_bytes(),
+        })
     }
 
     pub fn leaf_hashes(&self) -> [[u8; 32]; 2] {
