@@ -107,10 +107,10 @@ fn tagged(tag: &[u8], parts: &[&[u8]]) -> [u8; 32] {
     hash.finalize().into()
 }
 
-fn adapted_nonce(
-    digest: &[u8; 32],
-    adaptor: &AdaptorPoint,
-) -> Result<(Scalar<Secret, NonZero>, Point<EvenY, Public>, bool), SigningError> {
+/// The reduced nonce, the even-y adapted nonce point and its negation flag.
+type AdaptedNonce = (Scalar<Secret, NonZero>, Point<EvenY, Public>, bool);
+
+fn adapted_nonce(digest: &[u8; 32], adaptor: &AdaptorPoint) -> Result<AdaptedNonce, SigningError> {
     let nonce = Scalar::<Secret, _>::from_bytes_mod_order(*digest)
         .non_zero()
         .ok_or(SigningError::ZeroNonce)?;

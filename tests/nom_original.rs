@@ -16,7 +16,7 @@ fn fixture() -> Value {
 
 fn hex(field: &Value) -> Vec<u8> {
     let text = field.as_str().unwrap();
-    assert!(text.is_ascii() && text.len() % 2 == 0);
+    assert!(text.is_ascii() && text.len().is_multiple_of(2));
     (0..text.len())
         .step_by(2)
         .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())

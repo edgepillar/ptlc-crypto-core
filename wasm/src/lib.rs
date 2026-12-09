@@ -255,6 +255,8 @@ fn fixed<const N: usize>(input: &Uint8Array) -> Result<[u8; N], &'static str> {
 /// Verify a public completion in a separately selected NoM Unlock original.
 /// The chain identifier is eight big-endian bytes.
 #[wasm_bindgen(js_name = verifyNoMUnlockOriginalV1)]
+// The positional JavaScript signature is part of the published package.
+#[allow(clippy::too_many_arguments)]
 pub fn verify_nom_unlock_original_v1(
     original: &Uint8Array,
     original_digest: &Uint8Array,

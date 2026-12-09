@@ -180,11 +180,12 @@ impl History {
         let entries = bytes
             .strip_prefix(header.as_slice())
             .ok_or(AnchorError::InvalidLog)?;
-        if entries.len() % RECORD_BYTES != 0 {
+        let (records, partial) = entries.as_chunks::<RECORD_BYTES>();
+        if !partial.is_empty() {
             return Err(AnchorError::InvalidLog);
         }
         let mut history = Self::empty(header);
-        for entry in entries.chunks_exact(RECORD_BYTES) {
+        for entry in records {
             let identity: [u8; 32] = entry[..32]
                 .try_into()
                 .map_err(|_| AnchorError::InvalidLog)?;

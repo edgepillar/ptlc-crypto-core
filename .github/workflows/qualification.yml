@@ -24,9 +24,11 @@ jobs:
           package-manager-cache: false
       - name: Fetch the toolchain and build inputs
         run: |
-          rustup toolchain install 1.100.0 --profile minimal --target wasm32-unknown-unknown
+          rustup toolchain install 1.100.0 --profile minimal --target wasm32-unknown-unknown \
+            --component rustfmt,clippy
           cargo +1.100.0 fetch --locked
           cargo +1.100.0 fetch --locked --manifest-path wasm/Cargo.toml --target wasm32-unknown-unknown
+          cargo +1.100.0 fetch --locked --manifest-path ffi/Cargo.toml
           cargo +1.100.0 install --locked --version '=0.2.130' wasm-bindgen-cli --root "$RUNNER_TEMP/wasm-bindgen-cli"
           sha256sum Cargo.lock wasm/Cargo.lock
           # Use the compiler pinned by the Console consumer.
@@ -37,6 +39,16 @@ jobs:
             "$compiler" | sha512sum --check --status
           mkdir "$RUNNER_TEMP/typescript"
           tar -xzf "$compiler" --strip-components=1 -C "$RUNNER_TEMP/typescript"
+      - name: Check formatting and Clippy lints
+        run: |
+          for manifest in Cargo.toml wasm/Cargo.toml ffi/Cargo.toml; do
+            cargo +1.100.0 fmt --manifest-path "$manifest" --check
+          done
+          cargo +1.100.0 clippy --locked --offline --all-targets -- -D warnings
+          cargo +1.100.0 clippy --locked --offline --all-features --all-targets -- -D warnings
+          cargo +1.100.0 clippy --locked --offline --manifest-path ffi/Cargo.toml --all-targets -- -D warnings
+          cargo +1.100.0 clippy --locked --offline --manifest-path wasm/Cargo.toml \
+            --target wasm32-unknown-unknown -- -D warnings
       - name: Test the Rust crate and release worker offline
         run: |
           cargo +1.100.0 test --locked --offline
