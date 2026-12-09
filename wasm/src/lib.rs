@@ -266,6 +266,13 @@ pub fn verify_nom_unlock_original_v1(
     entry_key: &Uint8Array,
     adaptor_point: &Uint8Array,
 ) -> bool {
+    // wasm-bindgen does not check the type of an imported JS class argument.
+    // Refuse other values here: an Array or null would make subarray throw, and
+    // another typed array would be truncated to bytes by the copy below.
+    let value: &JsValue = original.as_ref();
+    if !ArrayBuffer::is_view(value) || !value.is_instance_of::<Uint8Array>() {
+        return false;
+    }
     let length = original.length();
     if length == 0 || length as usize > MAX_ORIGINAL_BYTES {
         return false;

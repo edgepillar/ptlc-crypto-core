@@ -62,7 +62,7 @@ static NSString *const PageURL = @"ptlc-check://fixture/index.html";
         [body[@"offset_view_acceptances"] isEqual:@3] && [body[@"number_array_acceptances"] isEqual:@3] &&
         [body[@"fixed_length_refusals"] isEqual:@26] && [body[@"spec_v1_refusals"] isEqual:@12] &&
         [body[@"byte_value_refusals"] isEqual:@33] &&
-        [body[@"nom_original_rows"] isEqual:@12] && [body[@"nom_original_refusals"] isEqual:@46] &&
+        [body[@"nom_original_rows"] isEqual:@12] && [body[@"nom_original_refusals"] isEqual:@56] &&
         [body[@"pre_signatures"] isEqual:@6] && [body[@"pre_signatures_with_key"] isEqual:@6] &&
         [body[@"pre_sign_with_key_refusals"] isEqual:@1] && [body[@"signing_context_refusals"] isEqual:@3] &&
         [body[@"signing_scalar_and_view_refusals"] isEqual:@3] &&
@@ -76,7 +76,7 @@ static NSString *const PageURL = @"ptlc-check://fixture/index.html";
             @"offset_view_acceptances": @3, @"number_array_acceptances": @3, @"fixed_length_refusals": @26,
             @"spec_v1_refusals": @12,
             @"byte_value_refusals": @33,
-            @"nom_original_rows": @12, @"nom_original_refusals": @46,
+            @"nom_original_rows": @12, @"nom_original_refusals": @56,
             @"pre_signatures": @6, @"pre_signatures_with_key": @6, @"pre_sign_with_key_refusals": @1,
             @"signing_context_refusals": @3, @"signing_scalar_and_view_refusals": @3,
             @"shared_buffer_refusals": sharedBufferRefusals,

@@ -360,12 +360,15 @@ export function exerciseNomOriginal({ importMuSig2, verifyNoMUnlockOriginalV1 },
       [5, flip(recipient)], [6, invalidWire], [7, key.subarray(1)], [8, otherParity],
       [3, chain.subarray(1)], [2, parameters[2].subarray(1)], [0, new Uint8Array(0)],
       [0, new Uint8Array(8193)],
+      // The original must be a Uint8Array: other values refuse instead of throwing.
+      [0, Array.from(parameters[0])], [0, Uint16Array.from(parameters[0])],
+      [0, new DataView(parameters[0].slice().buffer)], [0, "original"], [0, null],
     ]) {
       const variant = parameters.slice();
       variant[position] = value;
       reject(variant, "NoM context, size or encoding refusal");
     }
   }
-  require(accepted === 12 && refused === 46, "NoM positive and refusal counts");
+  require(accepted === 12 && refused === 56, "NoM positive and refusal counts");
   return { nom_original_rows: accepted, nom_original_refusals: refused };
 }

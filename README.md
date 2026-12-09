@@ -535,9 +535,12 @@ entryId, recipient, wire, entryKey, adaptorPoint)` checks a public completion
 in a selected zero-amount NoM Unlock or ProxyUnlock original. Supply eight
 big-endian chain identifier bytes, both independently selected 32-byte
 digests, the selected entry and recipient, and the canonical v1 pre-signature
-and public keys as `Uint8Array` values. The function checks the original's
-8,192-byte limit before copying it, then verifies the account signature and the
-completion in the derived fixed-recipient context. It returns a boolean.
+and public keys as `Uint8Array` values. The function returns `false` unless the
+original is a `Uint8Array` from the same JavaScript realm, so an array, another
+typed array or `null` is refused instead of throwing or being truncated to
+bytes. It checks the original's 8,192-byte limit before copying it, then
+verifies the account signature and the completion in the derived
+fixed-recipient context. It returns a boolean.
 The caller establishes the expected digests, terms, inclusion and receive
 outcome separately. [Pinned Unlock rules](https://github.com/zenon-network/go-zenon/blob/d44923bb3407adb8fe7649d33e6b4e47af861cd7/vm/embedded/implementation/ptlc.go#L455-L525).
 
@@ -546,6 +549,8 @@ Each accepted 12 independently selected original encodings and refused 46
 cases. The refusal coverage includes substitution of different original
 bytes with the same node hash. Four native original tests also passed.
 [NoM original browser verification](evidence/nom-original-browser.json).
+The browser cases now also refuse five values per leg that are not a
+`Uint8Array`, so the current suite expects 56 refusals.
 
 The browser consumer selects the JavaScript backend of `getrandom`
 for the transitive MuSig2 dependency. The standalone build failure without
