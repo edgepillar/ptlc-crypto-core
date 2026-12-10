@@ -9,7 +9,10 @@ that context for completion and extraction.
 
 The library uses the pinned `schnorr_fun` implementation and forbids unsafe
 code in its own source. `CompletionSecret::from_mut_bytes` clears its caller
-buffer and keeps its owned bytes in a `Zeroizing` wrapper. The dependency's
+buffer and keeps its owned bytes in a `Zeroizing` wrapper.
+`VerifiedPreSignature::extract` returns the recovered witness in the same
+type, so it can complete another leg without a bare copy. `expose_secret`
+borrows the bytes for an explicit export. The dependency's
 scalar type is copyable and the prototype has no guarantee for its internal
 temporary copies. Application and core use remain **NO-GO** pending independent
 review.
@@ -33,11 +36,23 @@ base-version tapscripts. It uses the pinned public secp256k1 operations.
 cargo test --offline
 ```
 
-The `tests/v1.json` fixture is a byte-for-byte copy from `zenon-ptlc-spec`
-revision `91c2522b7ba60b1720936ececb2a7b1d1e217a83`. Its SHA-256 is
-`0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571`.
+The `tests/v1.json` and `tests/nonce_boundaries_v1.json` fixtures are
+byte-for-byte copies from `zenon-ptlc-spec` revision
+[`b877a19`](https://github.com/edgepillar/zenon-ptlc-spec/tree/b877a1956485f4196b172e3c62a065e3c7ee9d2e/vectors).
+Their SHA-256 digests are
+`076896083259783b3e3a8181455d5e0b7c47962979ecbce64c5e549213a1f563` and
+`767e3414d76fb75509536c884631812e8066f8e00f0eb3882c8d43a5ead184d3`.
+The core tests check every refusal row whose check has a core entry point,
+and fail on an unknown check. The `extracted_witness` row and the nonce
+boundary rows go to the private recovery and nonce reduction steps in the
+unit tests. The previous fixture named revision `91c2522`, which the
+specification repository no longer contains. Its bytes match revisions
+`789fcce` through `a62e2cb`.
 The tests use public synthetic inputs. The Cargo Git dependency and registry
-packages must be available locally for the offline run.
+packages must be available locally for the offline run. The committed
+`Cargo.lock`, `wasm/Cargo.lock` and `ffi/Cargo.lock` files pin the complete
+dependency graph of each crate. CI fetches them with `cargo fetch --locked`, so
+a dependency change needs a reviewed lock file update.
 
 The [native verification record](evidence/native.json) covers three tests,
 six positive rows, and twelve refusal rows at the typed core entry points.
@@ -98,7 +113,7 @@ that fit the fixed-size ABI. Generate a separate corpus by adding
 `--spec-refusals` to `abi_vectors.py`, then pass `--spec-refusals` before the
 corpus path to the compiled driver. This covers six malformed 65-byte wires
 and a 64-byte completion with a mismatched nonce.
-The [published v1 fixture](https://github.com/edgepillar/zenon-ptlc-spec/blob/91c2522b7ba60b1720936ececb2a7b1d1e217a83/vectors/v1.json)
+The [published v1 fixture](https://github.com/edgepillar/zenon-ptlc-spec/blob/b877a1956485f4196b172e3c62a065e3c7ee9d2e/vectors/v1.json)
 supplies the exact bytes used by the drivers.
 
 Run the three callers against a local macOS build from the repository root.
@@ -461,12 +476,14 @@ compiler libraries for the generated disposal method. The archive includes
 both repository licenses and the third-party notices.
 
 Build the `wasm` consumer with the WebAssembly target installed and the
-matching `wasm-bindgen` 0.2.130 CLI available.
+matching `wasm-bindgen` 0.2.130 CLI available. The package uses the release
+profile in `wasm/Cargo.toml`. With Rust 1.100.0 it is about 185 KB, against
+1.58 MB for a debug build, and verifies a completion about 15 times faster.
 
 ```sh
-cargo build --offline --manifest-path wasm/Cargo.toml --target wasm32-unknown-unknown
-wasm-bindgen --target web --out-dir wasm/pkg --out-name ptlc_crypto_core \
-  wasm/target/wasm32-unknown-unknown/debug/ptlc_crypto_core_web.wasm
+cargo build --offline --release --manifest-path wasm/Cargo.toml --target wasm32-unknown-unknown
+wasm-bindgen --target web --remove-name-section --out-dir wasm/pkg --out-name ptlc_crypto_core \
+  wasm/target/wasm32-unknown-unknown/release/ptlc_crypto_core_web.wasm
 node wasm/tests/smoke.mjs wasm/pkg/ptlc_crypto_core.js wasm/pkg/ptlc_crypto_core_bg.wasm \
   tests/v1.json tests/musig2_public_v1.json tests/nom_send_v1.json tests/nom_original_v1.json
 ```
@@ -527,9 +544,12 @@ entryId, recipient, wire, entryKey, adaptorPoint)` checks a public completion
 in a selected zero-amount NoM Unlock or ProxyUnlock original. Supply eight
 big-endian chain identifier bytes, both independently selected 32-byte
 digests, the selected entry and recipient, and the canonical v1 pre-signature
-and public keys as `Uint8Array` values. The function checks the original's
-8,192-byte limit before copying it, then verifies the account signature and the
-completion in the derived fixed-recipient context. It returns a boolean.
+and public keys as `Uint8Array` values. The function returns `false` unless the
+original is a `Uint8Array` from the same JavaScript realm, so an array, another
+typed array or `null` is refused instead of throwing or being truncated to
+bytes. It checks the original's 8,192-byte limit before copying it, then
+verifies the account signature and the completion in the derived
+fixed-recipient context. It returns a boolean.
 The caller establishes the expected digests, terms, inclusion and receive
 outcome separately. [Pinned Unlock rules](https://github.com/zenon-network/go-zenon/blob/d44923bb3407adb8fe7649d33e6b4e47af861cd7/vm/embedded/implementation/ptlc.go#L455-L525).
 
@@ -538,6 +558,8 @@ Each accepted 12 independently selected original encodings and refused 46
 cases. The refusal coverage includes substitution of different original
 bytes with the same node hash. Four native original tests also passed.
 [NoM original browser verification](evidence/nom-original-browser.json).
+The browser cases now also refuse five values per leg that are not a
+`Uint8Array`, so the current suite expects 56 refusals.
 
 The browser consumer selects the JavaScript backend of `getrandom`
 for the transitive MuSig2 dependency. The standalone build failure without

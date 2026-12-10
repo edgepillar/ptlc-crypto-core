@@ -16,8 +16,8 @@ use schnorr_fun::{
 use sha2::Sha256;
 use zeroize::{Zeroize, Zeroizing};
 
-pub mod taproot;
 pub mod signing;
+pub mod taproot;
 
 #[cfg(feature = "musig2")]
 pub mod musig2_compat;
@@ -33,6 +33,9 @@ pub mod nom_original;
 
 #[cfg(all(feature = "nonce-journal", unix))]
 pub mod nonce_journal;
+
+#[cfg(test)]
+mod test_vectors;
 
 pub const PRESIGNATURE_BYTES: usize = 65;
 pub const SIGNATURE_BYTES: usize = 64;
@@ -101,6 +104,12 @@ impl CompletionSecret {
         input.zeroize();
         Scalar::<Secret, NonZero>::from_bytes(*bytes).ok_or(Error::Scalar)?;
         Ok(Self(bytes))
+    }
+
+    /// Borrow the witness bytes for an explicit export.
+    /// Any copy made from them is the caller's to wipe.
+    pub fn expose_secret(&self) -> &[u8; 32] {
+        &self.0
     }
 }
 
@@ -203,11 +212,56 @@ impl VerifiedPreSignature<'_> {
     }
 
     /// Recover the witness disclosed by a valid matching BIP340 signature.
-    pub fn extract(&self, bytes: &[u8]) -> Result<[u8; 32], Error> {
+    /// The witness is returned in an owned buffer that is wiped on drop.
+    pub fn extract(&self, bytes: &[u8]) -> Result<CompletionSecret, Error> {
         let signature = self.validate_completion(bytes)?;
+        self.recover_witness(&signature)
+    }
+
+    /// Recover `t = s - s_hat` (negated with the nonce) and require `t*G = T`.
+    /// A zero difference fails this check because the adaptor point is finite.
+    fn recover_witness(&self, signature: &Signature) -> Result<CompletionSecret, Error> {
         Schnorr::<Sha256>::verify_only()
-            .recover_decryption_key(&self.adaptor.0, &self.pre.0, &signature)
-            .map(|scalar| scalar.to_bytes())
+            .recover_decryption_key(&self.adaptor.0, &self.pre.0, signature)
+            .map(|scalar| CompletionSecret(Zeroizing::new(scalar.to_bytes())))
             .ok_or(Error::Witness)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_vectors::{bytes, hex, v1};
+
+    #[test]
+    fn witness_recovery_refuses_the_spec_extracted_witness_vectors() {
+        let suite = v1();
+        let positives = suite["positive"].as_array().unwrap();
+        let mut checked = 0;
+        for row in suite["negative"].as_array().unwrap() {
+            if row["check"] != "extracted_witness" {
+                continue;
+            }
+            assert_eq!(row["error"], "witness", "{}", row["id"]);
+            let base = positives.iter().find(|v| v["id"] == row["base"]).unwrap();
+            let pre = PreSignature::from_bytes(&hex(&base["wire"])).unwrap();
+            let key = VerificationKey::from_bytes(bytes(&base["public_key"])).unwrap();
+            let point = AdaptorPoint::from_bytes(bytes(&base["adaptor_point"])).unwrap();
+            let message = bytes(&base["message"]);
+            let verified = pre.verify(&key, &point, &message).unwrap();
+
+            // The specification supplies the completion scalar directly to the
+            // recovery step, so the arithmetic guard is checked in isolation.
+            let mut wire = [0; SIGNATURE_BYTES];
+            wire[..32].copy_from_slice(&pre.0.R.to_xonly_bytes());
+            wire[32..].copy_from_slice(&bytes::<32>(&row["value"]));
+            let signature = Signature::from_bytes(wire).unwrap();
+            let recovered = verified.recover_witness(&signature);
+            assert_eq!(recovered.err(), Some(Error::Witness), "{}", row["id"]);
+            // Public extraction refuses the same bytes earlier, at BIP340 verification.
+            assert_eq!(verified.extract(&wire).err(), Some(Error::Signature));
+            checked += 1;
+        }
+        assert_eq!(checked, 1);
     }
 }

@@ -27,7 +27,9 @@ fn process_crash_between_syncs_preserves_nonce_use() {
         let mut journal =
             AnchoredNonceJournal::open(&root.join("primary"), &root.join("anchor"), &POOL).unwrap();
         journal
-            .consume_before(&nonce, &CONTEXT, || -> () { panic!("producer reached before crash") })
+            .consume_before(&nonce, &CONTEXT, || -> () {
+                panic!("producer reached before crash")
+            })
             .unwrap();
         return;
     }
@@ -36,28 +38,42 @@ fn process_crash_between_syncs_preserves_nonce_use() {
     let primary = root.join("primary");
     let anchor = root.join("anchor");
     for path in [&primary, &anchor] {
-        fs::DirBuilder::new().mode(0o700).recursive(true).create(path).unwrap();
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .recursive(true)
+            .create(path)
+            .unwrap();
     }
     drop(AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap());
     let local_log = primary.join(LOG_NAME);
     let anchor_log = anchor.join(LOG_NAME);
     let empty = fs::read(&anchor_log).unwrap();
-    let test_name = format!("{}::process_crash_between_syncs_preserves_nonce_use", module_path!());
+    let test_name = format!(
+        "{}::process_crash_between_syncs_preserves_nonce_use",
+        module_path!()
+    );
     let harness_name = test_name.split_once("::").unwrap().1;
     kill_synced_child(harness_name, CHILD_ROOT, &root, || {
         let local = fs::read(&local_log).unwrap();
         assert!(local.starts_with(&empty));
         assert_eq!(local.len(), empty.len() + RECORD_BYTES);
         assert_eq!(fs::read(&anchor_log).unwrap(), empty);
-        assert!(matches!(AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL),
-            Err(AnchorError::Busy)));
+        assert!(matches!(
+            AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL),
+            Err(AnchorError::Busy)
+        ));
     });
-    assert!(matches!(AnchoredNonceJournal::open(&primary, &anchor, &POOL), Err(AnchorError::Diverged)));
+    assert!(matches!(
+        AnchoredNonceJournal::open(&primary, &anchor, &POOL),
+        Err(AnchorError::Diverged)
+    ));
     let durable = fs::read(&local_log).unwrap();
     AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL).unwrap();
     assert_eq!(fs::read(&local_log).unwrap(), durable);
     assert_eq!(fs::read(&anchor_log).unwrap(), durable);
     let mut reopened = AnchoredNonceJournal::open(&primary, &anchor, &POOL).unwrap();
-    assert!(matches!(reopened.consume_before(&nonce, &[0x41; 32], || panic!("replayed nonce")),
-        Err(AnchorError::Nonce(NonceUseError::AlreadyUsed))));
+    assert!(matches!(
+        reopened.consume_before(&nonce, &[0x41; 32], || panic!("replayed nonce")),
+        Err(AnchorError::Nonce(NonceUseError::AlreadyUsed))
+    ));
 }

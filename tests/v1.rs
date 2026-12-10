@@ -1,12 +1,12 @@
-use ptlc_crypto_core::{AdaptorPoint, CompletionSecret, Error, PreSignature, VerificationKey};
 use ptlc_crypto_core::signing::{SigningError, SigningKey};
+use ptlc_crypto_core::{AdaptorPoint, CompletionSecret, Error, PreSignature, VerificationKey};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 const VECTORS: &[u8] = include_bytes!("v1.json");
 
 fn vectors() -> Value {
-    let expected = "0ddc0af8c63b21973db6f75f37944d5ba1f87d6b2662e8ce8d979a898bc93571";
+    let expected = "076896083259783b3e3a8181455d5e0b7c47962979ecbce64c5e549213a1f563";
     assert_eq!(format!("{:x}", Sha256::digest(VECTORS)), expected);
     let vectors: Value = serde_json::from_slice(VECTORS).unwrap();
     assert_eq!(vectors["schema"], "zenon-ptlc-adaptor-v1");
@@ -16,7 +16,7 @@ fn vectors() -> Value {
 
 fn hex(value: &Value) -> Vec<u8> {
     let text = value.as_str().unwrap();
-    assert!(text.is_ascii() && text.len() % 2 == 0);
+    assert!(text.is_ascii() && text.len().is_multiple_of(2));
     (0..text.len())
         .step_by(2)
         .map(|start| u8::from_str_radix(&text[start..start + 2], 16).unwrap())
@@ -60,8 +60,8 @@ fn shared_wire_completion_and_extraction() {
         assert_eq!(signature, bytes::<64>(&row["completed_signature"]));
         assert_eq!(verified.verify_completion(&signature), Ok(()));
         assert_eq!(
-            verified.extract(&signature).unwrap(),
-            bytes::<32>(&row["adaptor_scalar"])
+            verified.extract(&signature).unwrap().expose_secret(),
+            &bytes::<32>(&row["adaptor_scalar"])
         );
     }
 }
@@ -74,16 +74,32 @@ fn pre_signs_the_shared_v1_vectors_with_the_named_nonce_transcript() {
         let mut input = bytes(&row["signing_scalar"]);
         let signer = SigningKey::from_mut_bytes(&mut input).unwrap();
         assert_eq!(input, [0; 32]);
-        let signed = signer.pre_sign(&adaptor, &message, &bytes(&row["auxiliary"])).unwrap();
-        assert_eq!(signed.to_bytes(), bytes::<65>(&row["wire"]), "{}", row["id"]);
+        let signed = signer
+            .pre_sign(&adaptor, &message, &bytes(&row["auxiliary"]))
+            .unwrap();
+        assert_eq!(
+            signed.to_bytes(),
+            bytes::<65>(&row["wire"]),
+            "{}",
+            row["id"]
+        );
         assert!(signed.verify(&key, &adaptor, &message).is_ok());
-        assert!(signed.verify(&signer.verification_key(), &adaptor, &message).is_ok());
-        let (paired, public) = signer.pre_sign_with_key(&adaptor, &message, &bytes(&row["auxiliary"])).unwrap();
+        assert!(
+            signed
+                .verify(&signer.verification_key(), &adaptor, &message)
+                .is_ok()
+        );
+        let (paired, public) = signer
+            .pre_sign_with_key(&adaptor, &message, &bytes(&row["auxiliary"]))
+            .unwrap();
         assert_eq!(paired.to_bytes(), signed.to_bytes());
         assert_eq!(public.to_bytes(), bytes::<32>(&row["public_key"]));
     }
     let mut invalid = [0xff; 32];
-    assert_eq!(SigningKey::from_mut_bytes(&mut invalid).err(), Some(SigningError::SecretScalar));
+    assert_eq!(
+        SigningKey::from_mut_bytes(&mut invalid).err(),
+        Some(SigningError::SecretScalar)
+    );
     assert_eq!(invalid, [0; 32]);
 }
 
@@ -91,6 +107,7 @@ fn pre_signs_the_shared_v1_vectors_with_the_named_nonce_transcript() {
 fn shared_refusal_cases_at_core_entry_points() {
     let suite = vectors();
     let positives = suite["positive"].as_array().unwrap();
+    let base = |row: &Value| parameters(positives.iter().find(|v| v["id"] == row["base"]).unwrap());
     let mut checked = 0;
     for row in suite["negative"].as_array().unwrap() {
         let kind = row["check"].as_str().unwrap();
@@ -105,27 +122,42 @@ fn shared_refusal_cases_at_core_entry_points() {
                 CompletionSecret::from_mut_bytes(&mut input).err()
             }
             "completion" => {
-                let base = positives.iter().find(|v| v["id"] == row["base"]).unwrap();
-                let (pre, key, point, message) = parameters(base);
+                let (pre, key, point, message) = base(row);
                 let verified = pre.verify(&key, &point, &message).unwrap();
                 let signature = hex(&row["value"]);
                 let public_error = verified.verify_completion(&signature).err();
                 assert_eq!(public_error, verified.extract(&signature).err());
                 public_error
             }
-            _ => continue,
+            "message" => {
+                let (pre, key, point, _) = base(row);
+                <[u8; 32]>::try_from(hex(&row["value"]))
+                    .map_err(|_| Error::Length)
+                    .and_then(|message| pre.verify(&key, &point, &message).map(|_| ()))
+                    .err()
+            }
+            // The recovery step takes this scalar directly. A unit test in
+            // src/lib.rs checks it, because public extraction verifies the
+            // BIP340 signature first.
+            "extracted_witness" => continue,
+            // Ed25519 keys, NoM addresses, reclaim entries and schnorr_fun
+            // field records are checked by other layers.
+            "ed25519_key" | "nom_user_address" | "reclaim_entry" | "fields" => continue,
+            other => panic!("unexpected refusal check {other}"),
         };
         let expected = match row["error"].as_str().unwrap() {
             "length" => Error::Length,
             "prefix" | "point" => Error::Point,
             "scalar" => Error::Scalar,
+            "presignature" => Error::PreSignature,
             "nonce_mismatch" => Error::NonceMismatch,
+            "signature" => Error::Signature,
             other => panic!("unexpected refusal category {other}"),
         };
         assert_eq!(actual, Some(expected), "{}", row["id"]);
         checked += 1;
     }
-    assert_eq!(checked, 12);
+    assert_eq!(checked, 15);
 }
 
 #[test]
@@ -152,7 +184,10 @@ fn strict_context_and_witness_checks() {
         verified.verify_completion(&bad_signature),
         Err(Error::Signature)
     );
-    assert_eq!(verified.extract(&bad_signature), Err(Error::Signature));
+    assert_eq!(
+        verified.extract(&bad_signature).err(),
+        Some(Error::Signature)
+    );
 
     let mut invalid_scalar = [0xff; 32];
     assert!(matches!(
@@ -196,9 +231,11 @@ mod legacy {
     use super::{bytes, parameters, vectors};
     use ptlc_crypto_core::musig2_compat::{
         AggregateContext, AggregateError, KeyTweak, PublicContribution, export_legacy,
-        import_legacy, round::{PreparedRound, RoundError}, verify_and_aggregate,
+        import_legacy,
+        round::{PreparedRound, RoundError},
+        verify_and_aggregate,
     };
-    use ptlc_crypto_core::{AdaptorPoint, CompletionSecret, Error, VerificationKey};
+    use ptlc_crypto_core::{AdaptorPoint, Error, VerificationKey};
     use serde_json::Value;
     use sha2::{Digest, Sha256};
 
@@ -240,8 +277,7 @@ mod legacy {
             let canonical = import_legacy(&legacy, &key, &point, &message).unwrap();
             let verified = canonical.verify(&key, &point, &message).unwrap();
             assert_eq!(export_legacy(&verified).unwrap(), legacy);
-            let mut witness = verified.extract(&signature).unwrap();
-            let secret = CompletionSecret::from_mut_bytes(&mut witness).unwrap();
+            let secret = verified.extract(&signature).unwrap();
             assert_eq!(verified.complete(&secret).unwrap(), signature);
 
             let mut other_message = message;
@@ -273,7 +309,10 @@ mod legacy {
         let sessions = suite["vectors"].as_array().unwrap();
         assert_eq!(sessions.len(), 2);
 
-        for (session, fixture) in sessions.iter().zip(aggregate["vectors"].as_array().unwrap()) {
+        for (session, fixture) in sessions
+            .iter()
+            .zip(aggregate["vectors"].as_array().unwrap())
+        {
             assert_eq!(session["name"], fixture["name"]);
             let key = VerificationKey::from_bytes(bytes(&fixture["public_key"])).unwrap();
             let point = AdaptorPoint::from_bytes(bytes(&fixture["adaptor_point"])).unwrap();
@@ -298,7 +337,10 @@ mod legacy {
                 });
             let pre = verify_and_aggregate(&roster, &contributions, &context).unwrap();
             let verified = pre.verify(&key, &point, &message).unwrap();
-            assert_eq!(export_legacy(&verified).unwrap(), bytes::<65>(&fixture["legacy_wire"]));
+            assert_eq!(
+                export_legacy(&verified).unwrap(),
+                bytes::<65>(&fixture["legacy_wire"])
+            );
             let completed = bytes::<64>(&fixture["completed_signature"]);
             assert!(verified.extract(&completed).is_ok());
 
@@ -388,7 +430,10 @@ mod legacy {
             let fixture = RoundFixture::load(i);
             let prepared = fixture.prepare();
             for (index, nonce) in fixture.nonces.iter().enumerate() {
-                assert_eq!(prepared.nonce_commitment(index, nonce).unwrap(), fixture.commitments[index]);
+                assert_eq!(
+                    prepared.nonce_commitment(index, nonce).unwrap(),
+                    fixture.commitments[index]
+                );
             }
             let mut commitments = fixture.commitments;
             let committed = prepared.freeze(&commitments).unwrap();
@@ -396,7 +441,9 @@ mod legacy {
             let revealed = committed.reveal(&fixture.nonces).unwrap();
             assert_eq!(revealed.digest(), &fixture.digest);
             let pre = revealed.aggregate(&fixture.partials).unwrap();
-            let verified = pre.verify(&fixture.key, &fixture.adaptor, &fixture.message).unwrap();
+            let verified = pre
+                .verify(&fixture.key, &fixture.adaptor, &fixture.message)
+                .unwrap();
             assert_eq!(export_legacy(&verified).unwrap(), fixture.legacy_wire);
             let mut invalid = fixture.partials;
             invalid[0][31] ^= 1;
@@ -419,35 +466,85 @@ mod legacy {
         let changed_adaptor = AdaptorPoint::from_bytes(changed_adaptor).unwrap();
         let contexts = [
             (&changed_id, f.context()),
-            (&f.id, AggregateContext { message: &changed_message, ..f.context() }),
-            (&f.id, AggregateContext { adaptor_point: &changed_adaptor, ..f.context() }),
+            (
+                &f.id,
+                AggregateContext {
+                    message: &changed_message,
+                    ..f.context()
+                },
+            ),
+            (
+                &f.id,
+                AggregateContext {
+                    adaptor_point: &changed_adaptor,
+                    ..f.context()
+                },
+            ),
         ];
         for (id, context) in contexts {
             let round = PreparedRound::new(id, &f.ordered_keys, context).unwrap();
-            assert!(matches!(round.freeze(&f.commitments).unwrap().reveal(&f.nonces),
-                Err(RoundError::CommitmentMismatch(0))));
+            assert!(matches!(
+                round.freeze(&f.commitments).unwrap().reveal(&f.nonces),
+                Err(RoundError::CommitmentMismatch(0))
+            ));
         }
-        let no_tweak = AggregateContext { tweak: KeyTweak::Untweaked, ..f.context() };
-        assert!(matches!(PreparedRound::new(&f.id, &f.ordered_keys, no_tweak),
-            Err(RoundError::Aggregate(AggregateError::UnexpectedGroupKey))));
+        let no_tweak = AggregateContext {
+            tweak: KeyTweak::Untweaked,
+            ..f.context()
+        };
+        assert!(matches!(
+            PreparedRound::new(&f.id, &f.ordered_keys, no_tweak),
+            Err(RoundError::Aggregate(AggregateError::UnexpectedGroupKey))
+        ));
         let reversed = [f.ordered_keys[1], f.ordered_keys[0]];
-        assert!(matches!(PreparedRound::new(&f.id, &reversed, f.context()),
-            Err(RoundError::Aggregate(AggregateError::UnexpectedGroupKey))));
-        assert!(matches!(PreparedRound::new(&f.id, &[f.ordered_keys[0]; 2], f.context()),
-            Err(RoundError::DuplicateSigner)));
-        assert!(matches!(f.prepare().freeze(&[f.commitments[0]; 2]), Err(RoundError::DuplicateCommitment)));
-        assert!(matches!(f.prepare().nonce_commitment(2, &f.nonces[0]), Err(RoundError::SignerIndex)));
-        assert!(matches!(f.prepare().nonce_commitment(0, &[0; 66]), Err(RoundError::PublicNonce(0))));
-        assert!(matches!(f.prepare().freeze(&f.commitments[..1]), Err(RoundError::SignerCount)));
-        assert!(matches!(f.prepare().freeze(&f.commitments).unwrap().reveal(&f.nonces[..1]),
-            Err(RoundError::SignerCount)));
+        assert!(matches!(
+            PreparedRound::new(&f.id, &reversed, f.context()),
+            Err(RoundError::Aggregate(AggregateError::UnexpectedGroupKey))
+        ));
+        assert!(matches!(
+            PreparedRound::new(&f.id, &[f.ordered_keys[0]; 2], f.context()),
+            Err(RoundError::DuplicateSigner)
+        ));
+        assert!(matches!(
+            f.prepare().freeze(&[f.commitments[0]; 2]),
+            Err(RoundError::DuplicateCommitment)
+        ));
+        assert!(matches!(
+            f.prepare().nonce_commitment(2, &f.nonces[0]),
+            Err(RoundError::SignerIndex)
+        ));
+        assert!(matches!(
+            f.prepare().nonce_commitment(0, &[0; 66]),
+            Err(RoundError::PublicNonce(0))
+        ));
+        assert!(matches!(
+            f.prepare().freeze(&f.commitments[..1]),
+            Err(RoundError::SignerCount)
+        ));
+        assert!(matches!(
+            f.prepare()
+                .freeze(&f.commitments)
+                .unwrap()
+                .reveal(&f.nonces[..1]),
+            Err(RoundError::SignerCount)
+        ));
         let swapped = [f.nonces[1], f.nonces[0]];
-        assert!(matches!(f.prepare().freeze(&f.commitments).unwrap().reveal(&swapped),
-            Err(RoundError::CommitmentMismatch(0))));
+        assert!(matches!(
+            f.prepare().freeze(&f.commitments).unwrap().reveal(&swapped),
+            Err(RoundError::CommitmentMismatch(0))
+        ));
         let prepared = f.prepare();
-        let reflected = [f.commitments[0], prepared.nonce_commitment(1, &f.nonces[0]).unwrap()];
-        assert!(matches!(prepared.freeze(&reflected).unwrap().reveal(&[f.nonces[0]; 2]),
-            Err(RoundError::DuplicateNonce)));
+        let reflected = [
+            f.commitments[0],
+            prepared.nonce_commitment(1, &f.nonces[0]).unwrap(),
+        ];
+        assert!(matches!(
+            prepared
+                .freeze(&reflected)
+                .unwrap()
+                .reveal(&[f.nonces[0]; 2]),
+            Err(RoundError::DuplicateNonce)
+        ));
     }
 
     #[cfg(all(feature = "nonce-journal", unix))]
@@ -457,19 +554,33 @@ mod legacy {
         use std::{env, fs, os::unix::fs::DirBuilderExt, process};
 
         let f = RoundFixture::load(1);
-        let round = f.prepare().freeze(&f.commitments).unwrap().reveal(&f.nonces).unwrap();
+        let round = f
+            .prepare()
+            .freeze(&f.commitments)
+            .unwrap()
+            .reveal(&f.nonces)
+            .unwrap();
         let dir = env::temp_dir().join(format!("ptlc-bound-round-{}", process::id()));
         fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
         let journal = NonceJournal::open(&dir).unwrap();
-        assert!(matches!(journal.consume_round_before(&round, 0, &f.nonces[1], || panic!("wrong signer")),
-            Err(NonceUseError::UnexpectedLocalNonce)));
+        assert!(matches!(
+            journal.consume_round_before(&round, 0, &f.nonces[1], || panic!("wrong signer")),
+            Err(NonceUseError::UnexpectedLocalNonce)
+        ));
         assert_eq!(dir.read_dir().unwrap().count(), 0);
-        journal.consume_round_before(&round, 0, &f.nonces[0], || ()).unwrap();
+        journal
+            .consume_round_before(&round, 0, &f.nonces[0], || ())
+            .unwrap();
         let record = dir.read_dir().unwrap().next().unwrap().unwrap();
         let record = fs::read(record.path()).unwrap();
-        assert_eq!(record, [b"PTLC-NONCE-USE-v1\0".as_slice(), &f.digest].concat());
-        assert!(matches!(journal.consume_round_before(&round, 0, &f.nonces[0], || panic!("retried signer")),
-            Err(NonceUseError::AlreadyUsed)));
+        assert_eq!(
+            record,
+            [b"PTLC-NONCE-USE-v1\0".as_slice(), &f.digest].concat()
+        );
+        assert!(matches!(
+            journal.consume_round_before(&round, 0, &f.nonces[0], || panic!("retried signer")),
+            Err(NonceUseError::AlreadyUsed)
+        ));
     }
 
     #[cfg(all(feature = "nonce-journal", unix))]
@@ -482,22 +593,33 @@ mod legacy {
         use std::{env, fs, os::unix::fs::DirBuilderExt, process};
 
         let f = RoundFixture::load(1);
-        let round = f.prepare().freeze(&f.commitments).unwrap().reveal(&f.nonces).unwrap();
+        let round = f
+            .prepare()
+            .freeze(&f.commitments)
+            .unwrap()
+            .reveal(&f.nonces)
+            .unwrap();
         let dir = env::temp_dir().join(format!("ptlc-anchored-round-{}", process::id()));
         let primary = dir.join("primary");
         let anchor = dir.join("anchor");
         for path in [&primary, &anchor] {
-            fs::DirBuilder::new().mode(0o700).recursive(true).create(path).unwrap();
+            fs::DirBuilder::new()
+                .mode(0o700)
+                .recursive(true)
+                .create(path)
+                .unwrap();
         }
         let mut journal = AnchoredNonceJournal::initialize(&primary, &anchor, &f.id).unwrap();
         assert!(matches!(
             journal.consume_round_before(&round, 0, &f.nonces[1], || panic!("wrong signer")),
             Err(AnchorError::Nonce(NonceUseError::UnexpectedLocalNonce))
         ));
-        journal.consume_round_before(&round, 0, &f.nonces[0], || {
-            let local = fs::read(primary.join("nonce-chain-v1")).unwrap();
-            assert_eq!(local, fs::read(anchor.join("nonce-chain-v1")).unwrap());
-            assert_eq!(&local[local.len() - 64..local.len() - 32], &f.digest);
-        }).unwrap();
+        journal
+            .consume_round_before(&round, 0, &f.nonces[0], || {
+                let local = fs::read(primary.join("nonce-chain-v1")).unwrap();
+                assert_eq!(local, fs::read(anchor.join("nonce-chain-v1")).unwrap());
+                assert_eq!(&local[local.len() - 64..local.len() - 32], &f.digest);
+            })
+            .unwrap();
     }
 }

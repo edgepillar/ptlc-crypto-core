@@ -2,10 +2,8 @@
 
 use super::{FixedUnlock, UnlockCall, UnlockError, require_zero_unlock_amount};
 use crate::{
-    AdaptorPoint, CompletionSecret, PreSignature, SIGNATURE_BYTES, VerificationKey,
-    VerifiedPreSignature,
-    nom_original::VerifiedOriginalSend,
-    nom_send::VerifiedUserSend,
+    AdaptorPoint, PreSignature, SIGNATURE_BYTES, VerificationKey, VerifiedPreSignature,
+    nom_original::VerifiedOriginalSend, nom_send::VerifiedUserSend,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -86,7 +84,11 @@ impl<'a> FixedRecovery<'a> {
         self.check_short_call(send.amount(), send.call())
     }
 
-    fn check_short_call(&self, amount: &[u8; 32], call: &UnlockCall<'_>) -> Result<(), RecoveryError> {
+    fn check_short_call(
+        &self,
+        amount: &[u8; 32],
+        call: &UnlockCall<'_>,
+    ) -> Result<(), RecoveryError> {
         require_zero_unlock_amount(amount).map_err(RecoveryError::Short)?;
         let signature = self.short.witness(call).map_err(RecoveryError::Short)?;
         self.short_pre
@@ -134,11 +136,9 @@ impl<'a> FixedRecovery<'a> {
     ) -> Result<[u8; SIGNATURE_BYTES], RecoveryError> {
         require_zero_unlock_amount(amount).map_err(RecoveryError::Short)?;
         let signature = self.short.witness(call).map_err(RecoveryError::Short)?;
-        let mut bytes = self
+        let witness = self
             .short_pre
             .extract(signature)
-            .map_err(|error| RecoveryError::Short(error.into()))?;
-        let witness = CompletionSecret::from_mut_bytes(&mut bytes)
             .map_err(|error| RecoveryError::Short(error.into()))?;
         self.long_pre
             .complete(&witness)
@@ -153,7 +153,10 @@ impl<'a> FixedRecovery<'a> {
         original: &VerifiedOriginalSend<'_>,
     ) -> Result<(), RecoveryError> {
         require_zero_unlock_amount(original.amount()).map_err(RecoveryError::Long)?;
-        let signature = self.long.witness(&original.call()).map_err(RecoveryError::Long)?;
+        let signature = self
+            .long
+            .witness(&original.call())
+            .map_err(RecoveryError::Long)?;
         if signature != retained_completion {
             return Err(RecoveryError::CompletionMismatch);
         }

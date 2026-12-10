@@ -13,8 +13,9 @@ fn fixture() -> Value {
 
 fn hex(field: &Value) -> Vec<u8> {
     let text = field.as_str().unwrap();
-    assert!(text.is_ascii() && text.len() % 2 == 0);
-    (0..text.len()).step_by(2)
+    assert!(text.is_ascii() && text.len().is_multiple_of(2));
+    (0..text.len())
+        .step_by(2)
         .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
         .collect()
 }
@@ -71,7 +72,9 @@ impl<'a> SignedFixture<'a> {
     }
 
     fn verify(&self) -> VerifiedUserSend<'_> {
-        self.block().verify(&self.hash, &self.hash, &self.key, &self.signature).unwrap()
+        self.block()
+            .verify(&self.hash, &self.hash, &self.key, &self.signature)
+            .unwrap()
     }
 }
 
@@ -97,12 +100,40 @@ fn rejects_changed_calldata_even_after_rehashing_and_refuses_wrong_sender() {
         let rehashed = bytes(&row["altered_data_hash"]);
         let other_key = bytes(&rows[1 - index]["account_key"]);
         let bad_signature = bytes(&row["altered_signature"]);
-        let changed = UserSend { data: &data, ..send.block() };
-        assert_eq!(changed.verify(&send.hash, &send.hash, &send.key, &send.signature).err(), Some(SendError::Hash));
-        assert_eq!(changed.verify(&send.hash, &rehashed, &send.key, &send.signature).err(), Some(SendError::Hash));
-        assert_eq!(changed.verify(&rehashed, &rehashed, &send.key, &send.signature).err(), Some(SendError::Signature));
-        assert_eq!(send.block().verify(&send.hash, &send.hash, &other_key, &send.signature).err(), Some(SendError::Sender));
-        assert_eq!(send.block().verify(&send.hash, &send.hash, &send.key, &bad_signature).err(), Some(SendError::Signature));
+        let changed = UserSend {
+            data: &data,
+            ..send.block()
+        };
+        assert_eq!(
+            changed
+                .verify(&send.hash, &send.hash, &send.key, &send.signature)
+                .err(),
+            Some(SendError::Hash)
+        );
+        assert_eq!(
+            changed
+                .verify(&send.hash, &rehashed, &send.key, &send.signature)
+                .err(),
+            Some(SendError::Hash)
+        );
+        assert_eq!(
+            changed
+                .verify(&rehashed, &rehashed, &send.key, &send.signature)
+                .err(),
+            Some(SendError::Signature)
+        );
+        assert_eq!(
+            send.block()
+                .verify(&send.hash, &send.hash, &other_key, &send.signature)
+                .err(),
+            Some(SendError::Sender)
+        );
+        assert_eq!(
+            send.block()
+                .verify(&send.hash, &send.hash, &send.key, &bad_signature)
+                .err(),
+            Some(SendError::Signature)
+        );
     }
 }
 
@@ -128,17 +159,42 @@ fn binds_all_send_fields_and_refuses_another_block_profile() {
     for mutate in mutations {
         let mut changed = block;
         mutate(&mut changed);
-        assert_eq!(changed.verify(&send.hash, &send.hash, &send.key, &send.signature).err(), Some(SendError::Hash));
+        assert_eq!(
+            changed
+                .verify(&send.hash, &send.hash, &send.key, &send.signature)
+                .err(),
+            Some(SendError::Hash)
+        );
     }
     let oversized = [0; 4097];
     for unsupported in [
-        UserSend { version: 2, ..block },
-        UserSend { block_type: 4, ..block },
-        UserSend { from_block_hash: [1; 32], ..block },
-        UserSend { descendant_hashes: &[[1; 32]], ..block },
-        UserSend { data: &oversized, ..block },
+        UserSend {
+            version: 2,
+            ..block
+        },
+        UserSend {
+            block_type: 4,
+            ..block
+        },
+        UserSend {
+            from_block_hash: [1; 32],
+            ..block
+        },
+        UserSend {
+            descendant_hashes: &[[1; 32]],
+            ..block
+        },
+        UserSend {
+            data: &oversized,
+            ..block
+        },
     ] {
-        assert_eq!(unsupported.verify(&send.hash, &send.hash, &send.key, &send.signature).err(), Some(SendError::Profile));
+        assert_eq!(
+            unsupported
+                .verify(&send.hash, &send.hash, &send.key, &send.signature)
+                .err(),
+            Some(SendError::Profile)
+        );
     }
 }
 
@@ -158,16 +214,50 @@ fn verified_user_send_recovers_only_the_matching_unlock_witness() {
         let other = SignedFixture::load(&rows[1 - index]);
         let block = observed.block();
         let other_block = other.block();
-        let context = FixedUnlock::new(block.chain_id, bytes(&observed.row["entry_id"]), block.sender).unwrap();
-        let other_context = FixedUnlock::new(other_block.chain_id, bytes(&other.row["entry_id"]), other_block.sender).unwrap();
+        let context = FixedUnlock::new(
+            block.chain_id,
+            bytes(&observed.row["entry_id"]),
+            block.sender,
+        )
+        .unwrap();
+        let other_context = FixedUnlock::new(
+            other_block.chain_id,
+            bytes(&other.row["entry_id"]),
+            other_block.sender,
+        )
+        .unwrap();
         let key = VerificationKey::from_bytes(bytes(&observed.row["entry_key"])).unwrap();
         let other_key = VerificationKey::from_bytes(bytes(&other.row["entry_key"])).unwrap();
         let adaptor = AdaptorPoint::from_bytes(bytes(&observed.row["adaptor_point"])).unwrap();
-        let pre = import_legacy(&hex(&observed.row["legacy_pre_signature"]), &key, &adaptor, context.message()).unwrap();
-        let other_pre = import_legacy(&hex(&other.row["legacy_pre_signature"]), &other_key, &adaptor, other_context.message()).unwrap();
-        let witness = context.extract_from_send(&key, &adaptor, &pre, &observed.verify()).unwrap();
-        let other_pre = other_pre.verify(&other_key, &adaptor, other_context.message()).unwrap();
-        assert_eq!(other_pre.complete(&witness).unwrap(), bytes::<64>(&other.row["completed_signature"]));
-        assert_eq!(context.extract_from_send(&key, &adaptor, &pre, &other.verify()).err(), Some(UnlockError::Entry));
+        let pre = import_legacy(
+            &hex(&observed.row["legacy_pre_signature"]),
+            &key,
+            &adaptor,
+            context.message(),
+        )
+        .unwrap();
+        let other_pre = import_legacy(
+            &hex(&other.row["legacy_pre_signature"]),
+            &other_key,
+            &adaptor,
+            other_context.message(),
+        )
+        .unwrap();
+        let witness = context
+            .extract_from_send(&key, &adaptor, &pre, &observed.verify())
+            .unwrap();
+        let other_pre = other_pre
+            .verify(&other_key, &adaptor, other_context.message())
+            .unwrap();
+        assert_eq!(
+            other_pre.complete(&witness).unwrap(),
+            bytes::<64>(&other.row["completed_signature"])
+        );
+        assert_eq!(
+            context
+                .extract_from_send(&key, &adaptor, &pre, &other.verify())
+                .err(),
+            Some(UnlockError::Entry)
+        );
     }
 }

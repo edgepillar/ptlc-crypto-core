@@ -82,13 +82,16 @@ fn nonce_identity(public_nonce: &[u8; 66]) -> Result<Output<Sha256>, NonceUseErr
 
 impl NonceJournal {
     pub fn open(path: &Path) -> Result<Self, NonceUseError> {
-        let journal = Self { directory: JournalDirectory::open(path)? };
+        let journal = Self {
+            directory: JournalDirectory::open(path)?,
+        };
         journal.check_unanchored()?;
         Ok(journal)
     }
 
     fn check_unanchored(&self) -> Result<(), NonceUseError> {
-        self.directory.check(&fs::symlink_metadata(&self.directory.path)?)?;
+        self.directory
+            .check(&fs::symlink_metadata(&self.directory.path)?)?;
         match fs::symlink_metadata(self.directory.path.join(anchored::LOG_NAME)) {
             Ok(_) => Err(NonceUseError::AnchoredDirectory),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),

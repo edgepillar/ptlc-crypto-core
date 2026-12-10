@@ -9,6 +9,15 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+# The browser package is built with this profile. "s" keeps verification within
+# a few percent of opt-level 3 at roughly two thirds of its size. Strip the name
+# section with wasm-bindgen instead of `strip`, which also removes the target
+# feature section that wasm-bindgen reads.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+
 [dependencies]
 js-sys = "=0.3.107"
 ptlc-crypto-core = { path = "..", features = ["musig2", "nom-original"] }

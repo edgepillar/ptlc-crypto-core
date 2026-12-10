@@ -1,7 +1,7 @@
 #![cfg(all(feature = "nonce-journal", unix))]
 
-use ptlc_crypto_core::nonce_journal::{NonceJournal, NonceUseError};
 use ptlc_crypto_core::nonce_journal::anchored::{AnchorError, AnchoredNonceJournal};
+use ptlc_crypto_core::nonce_journal::{NonceJournal, NonceUseError};
 use serde_json::Value;
 use std::{
     env, fs,
@@ -27,7 +27,9 @@ const POOL: [u8; 32] = [0x39; 32];
 
 fn public_nonce(index: usize) -> [u8; 66] {
     let fixture: Value = serde_json::from_str(PUBLIC_NONCES).unwrap();
-    let hex = fixture["vectors"][0]["public_nonces"][index].as_str().unwrap();
+    let hex = fixture["vectors"][0]["public_nonces"][index]
+        .as_str()
+        .unwrap();
     assert_eq!(hex.len(), 132);
     std::array::from_fn(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap())
 }
@@ -40,7 +42,10 @@ fn private_directory(case: &str) -> PathBuf {
 
 fn assert_record(path: &Path) {
     let contents = fs::read(path.join(FIRST_MARKER)).unwrap();
-    assert_eq!(contents, [b"PTLC-NONCE-USE-v1\0".as_slice(), &CONTEXT].concat());
+    assert_eq!(
+        contents,
+        [b"PTLC-NONCE-USE-v1\0".as_slice(), &CONTEXT].concat()
+    );
 }
 
 #[test]
@@ -68,7 +73,9 @@ fn seals_one_nonce_across_contexts_and_reopen() {
     });
     assert_eq!(refused_output.unwrap(), Err("synthetic failure"));
     assert!(matches!(
-        reopened.consume_before(&public_nonce(1), &OTHER_CONTEXT, || panic!("retried producer")),
+        reopened.consume_before(&public_nonce(1), &OTHER_CONTEXT, || panic!(
+            "retried producer"
+        )),
         Err(NonceUseError::AlreadyUsed)
     ));
 }
@@ -116,7 +123,10 @@ fn concurrent_producers_have_one_winner() {
     });
     assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
     assert_eq!(
-        results.iter().filter(|result| matches!(result, Err(NonceUseError::AlreadyUsed))).count(),
+        results
+            .iter()
+            .filter(|result| matches!(result, Err(NonceUseError::AlreadyUsed)))
+            .count(),
         1
     );
     assert_record(&path);
@@ -160,7 +170,11 @@ fn anchored_directories(case: &str) -> (PathBuf, PathBuf, PathBuf) {
 }
 
 fn restore_fixture(path: &Path, bytes: &[u8]) {
-    let mut file = fs::OpenOptions::new().write(true).truncate(true).open(path).unwrap();
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .open(path)
+        .unwrap();
     file.write_all(bytes).unwrap();
     file.sync_all().unwrap();
 }
@@ -172,22 +186,30 @@ fn anchored_journal_refuses_either_stale_log() {
     let local_log = primary.join("nonce-chain-v1");
     let anchor_log = anchor.join("nonce-chain-v1");
     let stale = fs::read(&local_log).unwrap();
-    owner.consume_before(&public_nonce(0), &CONTEXT, || {
-        let primary_bytes = fs::read(&local_log).unwrap();
-        assert_eq!(primary_bytes, fs::read(&anchor_log).unwrap());
-        assert_eq!(primary_bytes.len(), stale.len() + 96);
-    }).unwrap();
+    owner
+        .consume_before(&public_nonce(0), &CONTEXT, || {
+            let primary_bytes = fs::read(&local_log).unwrap();
+            assert_eq!(primary_bytes, fs::read(&anchor_log).unwrap());
+            assert_eq!(primary_bytes.len(), stale.len() + 96);
+        })
+        .unwrap();
     drop(owner);
 
     let current = fs::read(&anchor_log).unwrap();
     restore_fixture(&local_log, &stale);
-    assert!(matches!(AnchoredNonceJournal::open(&primary, &anchor, &POOL), Err(AnchorError::Diverged)));
+    assert!(matches!(
+        AnchoredNonceJournal::open(&primary, &anchor, &POOL),
+        Err(AnchorError::Diverged)
+    ));
     assert_eq!(fs::read(&anchor_log).unwrap(), current);
     assert_eq!(fs::read(&local_log).unwrap(), stale);
 
     restore_fixture(&local_log, &current);
     restore_fixture(&anchor_log, &stale);
-    assert!(matches!(AnchoredNonceJournal::open(&primary, &anchor, &POOL), Err(AnchorError::Diverged)));
+    assert!(matches!(
+        AnchoredNonceJournal::open(&primary, &anchor, &POOL),
+        Err(AnchorError::Diverged)
+    ));
     assert_eq!(fs::read(&anchor_log).unwrap(), stale);
 }
 
@@ -202,21 +224,28 @@ fn reconciliation_extends_either_valid_prefix_and_keeps_all_uses() {
     let initial = fs::read(&local_log).unwrap();
     owner.consume_before(&first, &CONTEXT, || ()).unwrap();
     let prefix = fs::read(&local_log).unwrap();
-    owner.consume_before(&second, &OTHER_CONTEXT, || ()).unwrap();
+    owner
+        .consume_before(&second, &OTHER_CONTEXT, || ())
+        .unwrap();
     drop(owner);
 
     let complete = fs::read(&anchor_log).unwrap();
     for (stale, snapshot) in [(&anchor_log, &initial), (&local_log, &prefix)] {
         restore_fixture(stale, snapshot);
-        assert!(matches!(AnchoredNonceJournal::open(&primary, &anchor, &POOL), Err(AnchorError::Diverged)));
+        assert!(matches!(
+            AnchoredNonceJournal::open(&primary, &anchor, &POOL),
+            Err(AnchorError::Diverged)
+        ));
         AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL).unwrap();
         AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL).unwrap();
         assert_eq!(fs::read(&local_log).unwrap(), complete);
         assert_eq!(fs::read(&anchor_log).unwrap(), complete);
         let mut reopened = AnchoredNonceJournal::open(&primary, &anchor, &POOL).unwrap();
         for nonce in [&first, &second] {
-            assert!(matches!(reopened.consume_before(nonce, &[0x53; 32], || panic!("replayed nonce")),
-                Err(AnchorError::Nonce(NonceUseError::AlreadyUsed))));
+            assert!(matches!(
+                reopened.consume_before(nonce, &[0x53; 32], || panic!("replayed nonce")),
+                Err(AnchorError::Nonce(NonceUseError::AlreadyUsed))
+            ));
         }
     }
 }
@@ -227,22 +256,30 @@ fn reconciliation_preserves_valid_forks_of_equal_or_unequal_length() {
     let (_, other_primary, other_anchor) = anchored_directories("reconcile-other-fork");
     let mut local = AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap();
     let mut other = AnchoredNonceJournal::initialize(&other_primary, &other_anchor, &POOL).unwrap();
-    local.consume_before(&public_nonce(0), &CONTEXT, || ()).unwrap();
+    local
+        .consume_before(&public_nonce(0), &CONTEXT, || ())
+        .unwrap();
     drop(local);
-    other.consume_before(&public_nonce(1), &OTHER_CONTEXT, || ()).unwrap();
+    other
+        .consume_before(&public_nonce(1), &OTHER_CONTEXT, || ())
+        .unwrap();
     let local_log = primary.join("nonce-chain-v1");
     let anchor_log = anchor.join("nonce-chain-v1");
     let original = fs::read(&local_log).unwrap();
     let same_length = fs::read(other_anchor.join("nonce-chain-v1")).unwrap();
-    other.consume_before(&public_nonce(0), &OTHER_CONTEXT, || ()).unwrap();
+    other
+        .consume_before(&public_nonce(0), &OTHER_CONTEXT, || ())
+        .unwrap();
     let longer = fs::read(other_anchor.join("nonce-chain-v1")).unwrap();
     drop(other);
     assert_eq!(same_length.len(), original.len());
     assert!(longer.len() > original.len());
     for competing in [same_length, longer] {
         restore_fixture(&anchor_log, &competing);
-        assert!(matches!(AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL),
-            Err(AnchorError::Diverged)));
+        assert!(matches!(
+            AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL),
+            Err(AnchorError::Diverged)
+        ));
         assert_eq!(fs::read(&local_log).unwrap(), original);
         assert_eq!(fs::read(&anchor_log).unwrap(), competing);
     }
@@ -254,45 +291,70 @@ fn anchored_journal_refuses_torn_and_altered_records() {
     let mut owner = AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap();
     let local_log = primary.join("nonce-chain-v1");
     let anchor_log = anchor.join("nonce-chain-v1");
-    owner.consume_before(&public_nonce(0), &CONTEXT, || ()).unwrap();
+    owner
+        .consume_before(&public_nonce(0), &CONTEXT, || ())
+        .unwrap();
     drop(owner);
     let mut bytes = fs::read(&local_log).unwrap();
     let short = bytes.len() - 1;
     for log in [&local_log, &anchor_log] {
         restore_fixture(log, &bytes[..short]);
     }
-    assert!(matches!(AnchoredNonceJournal::open(&primary, &anchor, &POOL), Err(AnchorError::InvalidLog)));
-    assert!(matches!(AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL),
-        Err(AnchorError::InvalidLog)));
+    assert!(matches!(
+        AnchoredNonceJournal::open(&primary, &anchor, &POOL),
+        Err(AnchorError::InvalidLog)
+    ));
+    assert!(matches!(
+        AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL),
+        Err(AnchorError::InvalidLog)
+    ));
     assert_eq!(fs::read(&anchor_log).unwrap(), &bytes[..short]);
     let context_byte = bytes.len() - 64;
     bytes[context_byte] ^= 1;
     for log in [&local_log, &anchor_log] {
         restore_fixture(log, &bytes);
     }
-    assert!(matches!(AnchoredNonceJournal::open(&primary, &anchor, &POOL), Err(AnchorError::InvalidLog)));
-    assert!(matches!(AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL),
-        Err(AnchorError::InvalidLog)));
+    assert!(matches!(
+        AnchoredNonceJournal::open(&primary, &anchor, &POOL),
+        Err(AnchorError::InvalidLog)
+    ));
+    assert!(matches!(
+        AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL),
+        Err(AnchorError::InvalidLog)
+    ));
     assert_eq!(fs::read(&local_log).unwrap(), bytes);
 }
 
 #[test]
 fn anchored_journal_refuses_unbound_provision_and_legacy_access() {
     let (_, primary, anchor) = anchored_directories("provision");
-    assert!(matches!(AnchoredNonceJournal::initialize(&primary, &primary, &POOL),
-        Err(AnchorError::DirectoryOverlap)));
+    assert!(matches!(
+        AnchoredNonceJournal::initialize(&primary, &primary, &POOL),
+        Err(AnchorError::DirectoryOverlap)
+    ));
     let legacy = NonceJournal::open(&primary).unwrap();
     let owner = AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap();
     drop(owner);
-    assert!(matches!(NonceJournal::open(&primary), Err(NonceUseError::AnchoredDirectory)));
-    assert!(matches!(legacy.consume_before(&public_nonce(0), &CONTEXT, || panic!("bypassed anchor")),
-        Err(NonceUseError::AnchoredDirectory)));
-    assert!(matches!(AnchoredNonceJournal::open(&primary, &anchor, &OTHER_CONTEXT),
-        Err(AnchorError::InvalidLog)));
-    assert!(matches!(AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &OTHER_CONTEXT),
-        Err(AnchorError::InvalidLog)));
-    assert!(matches!(AnchoredNonceJournal::initialize(&primary, &anchor, &POOL),
-        Err(AnchorError::DirectoryNotEmpty)));
+    assert!(matches!(
+        NonceJournal::open(&primary),
+        Err(NonceUseError::AnchoredDirectory)
+    ));
+    assert!(matches!(
+        legacy.consume_before(&public_nonce(0), &CONTEXT, || panic!("bypassed anchor")),
+        Err(NonceUseError::AnchoredDirectory)
+    ));
+    assert!(matches!(
+        AnchoredNonceJournal::open(&primary, &anchor, &OTHER_CONTEXT),
+        Err(AnchorError::InvalidLog)
+    ));
+    assert!(matches!(
+        AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &OTHER_CONTEXT),
+        Err(AnchorError::InvalidLog)
+    ));
+    assert!(matches!(
+        AnchoredNonceJournal::initialize(&primary, &anchor, &POOL),
+        Err(AnchorError::DirectoryNotEmpty)
+    ));
 }
 
 #[test]
@@ -301,10 +363,14 @@ fn anchored_journal_quarantines_a_live_log_length_change() {
     let mut owner = AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap();
     let local_log = primary.join("nonce-chain-v1");
     restore_fixture(&local_log, b"");
-    assert!(matches!(owner.consume_before(&public_nonce(0), &CONTEXT, || panic!("accepted drift")),
-        Err(AnchorError::Diverged)));
-    assert!(matches!(owner.consume_before(&public_nonce(0), &CONTEXT, || panic!("reused owner")),
-        Err(AnchorError::Quarantined)));
+    assert!(matches!(
+        owner.consume_before(&public_nonce(0), &CONTEXT, || panic!("accepted drift")),
+        Err(AnchorError::Diverged)
+    ));
+    assert!(matches!(
+        owner.consume_before(&public_nonce(0), &CONTEXT, || panic!("reused owner")),
+        Err(AnchorError::Quarantined)
+    ));
 }
 
 #[test]
@@ -312,8 +378,11 @@ fn anchored_journal_keeps_crash_record_and_excludes_a_second_owner() {
     let nonce = public_nonce(0);
     if let Some(root) = env::var_os(ANCHORED_CHILD_ROOT) {
         let root = Path::new(&root);
-        let mut owner = AnchoredNonceJournal::open(&root.join("primary"), &root.join("anchor"), &POOL).unwrap();
-        owner.consume_before(&nonce, &CONTEXT, wait_after_sync).unwrap();
+        let mut owner =
+            AnchoredNonceJournal::open(&root.join("primary"), &root.join("anchor"), &POOL).unwrap();
+        owner
+            .consume_before(&nonce, &CONTEXT, wait_after_sync)
+            .unwrap();
         return;
     }
 
@@ -323,12 +392,19 @@ fn anchored_journal_keeps_crash_record_and_excludes_a_second_owner() {
         "anchored_journal_keeps_crash_record_and_excludes_a_second_owner",
         ANCHORED_CHILD_ROOT,
         &root,
-        || assert!(matches!(AnchoredNonceJournal::open(&primary, &anchor, &POOL), Err(AnchorError::Busy))),
+        || {
+            assert!(matches!(
+                AnchoredNonceJournal::open(&primary, &anchor, &POOL),
+                Err(AnchorError::Busy)
+            ))
+        },
     );
     let mut reopened = AnchoredNonceJournal::open(&primary, &anchor, &POOL).unwrap();
     assert!(matches!(
         reopened.consume_before(&nonce, &OTHER_CONTEXT, || panic!("replayed producer")),
         Err(AnchorError::Nonce(NonceUseError::AlreadyUsed))
     ));
-    reopened.consume_before(&public_nonce(1), &OTHER_CONTEXT, || ()).unwrap();
+    reopened
+        .consume_before(&public_nonce(1), &OTHER_CONTEXT, || ())
+        .unwrap();
 }

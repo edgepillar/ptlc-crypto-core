@@ -6,7 +6,8 @@ use ptlc_crypto_core::{
     AdaptorPoint, CompletionSecret, Error, PRESIGNATURE_BYTES, PreSignature, SIGNATURE_BYTES,
     VerificationKey,
     musig2_compat::import_legacy,
-    nom_original::{MAX_ORIGINAL_BYTES, verify_original_send}, nom_unlock::FixedUnlock,
+    nom_original::{MAX_ORIGINAL_BYTES, verify_original_send},
+    nom_unlock::FixedUnlock,
     signing::{SigningError, SigningKey},
 };
 use wasm_bindgen::{JsCast, JsError, JsValue, prelude::wasm_bindgen};
@@ -23,7 +24,9 @@ fn consume_secret(input: &Uint8Array, bytes: &mut [u8; 32], label: &str) -> Resu
     let buffer = input.buffer();
     let value: &JsValue = buffer.as_ref();
     if !value.is_instance_of::<ArrayBuffer>() {
-        return Err(JsError::new(&format!("expected an unshared {label} buffer")));
+        return Err(JsError::new(&format!(
+            "expected an unshared {label} buffer"
+        )));
     }
     if input.length() != 32 {
         return Err(JsError::new(BYTE_LENGTH));
@@ -76,7 +79,10 @@ pub fn pre_sign_v1_with_key(
     #[wasm_bindgen(unchecked_param_type = "Uint8Array | number[]")] auxiliary: &Uint8Array,
 ) -> Result<PreSignedV1, JsError> {
     let (pre_signature, public_key) = pre_sign(signing_key, adaptor_point, message, auxiliary)?;
-    Ok(PreSignedV1 { public_key: public_key.to_bytes(), pre_signature: pre_signature.to_bytes() })
+    Ok(PreSignedV1 {
+        public_key: public_key.to_bytes(),
+        pre_signature: pre_signature.to_bytes(),
+    })
 }
 
 fn pre_sign(
@@ -93,14 +99,15 @@ fn pre_sign(
         .map_err(|_| JsError::new("invalid point encoding"))?;
     let message = fixed(message).map_err(JsError::new)?;
     let auxiliary = fixed(auxiliary).map_err(JsError::new)?;
-    key.pre_sign_with_key(&adaptor, &message, &auxiliary).map_err(|error| {
-        JsError::new(match error {
-            SigningError::SecretScalar => "invalid signing scalar",
-            SigningError::ZeroNonce => "zero nonce scalar",
-            SigningError::AdaptedPointAtInfinity => "adapted point at infinity",
-            SigningError::ZeroPreSignature => "zero pre-signature scalar",
+    key.pre_sign_with_key(&adaptor, &message, &auxiliary)
+        .map_err(|error| {
+            JsError::new(match error {
+                SigningError::SecretScalar => "invalid signing scalar",
+                SigningError::ZeroNonce => "zero nonce scalar",
+                SigningError::AdaptedPointAtInfinity => "adapted point at infinity",
+                SigningError::ZeroPreSignature => "zero pre-signature scalar",
+            })
         })
-    })
 }
 
 fn context(
@@ -160,8 +167,8 @@ pub fn extract_v1(
     let (key, point, digest) = context(public_key, adaptor_point, message).map_err(JsError::new)?;
     let signature = fixed::<SIGNATURE_BYTES>(signature).map_err(JsError::new)?;
     let verified = pre.verify(&key, &point, &digest).map_err(core_error)?;
-    let witness = Zeroizing::new(verified.extract(&signature).map_err(core_error)?);
-    Ok(Uint8Array::from(witness.as_slice()))
+    let witness = verified.extract(&signature).map_err(core_error)?;
+    Ok(Uint8Array::from(witness.expose_secret().as_slice()))
 }
 
 /// Return true for a canonical pre-signature verified in the given context.
@@ -227,13 +234,16 @@ fn fixed<const N: usize>(input: &Uint8Array) -> Result<[u8; N], &'static str> {
     // Read numbers without the conversions performed by TypedArray.set.
     // This also admits byte views created in a different JavaScript realm.
     let length = Reflect::get(value, &JsValue::from_str("length"))
-        .ok().and_then(|length| length.as_f64());
+        .ok()
+        .and_then(|length| length.as_f64());
     if length != Some(N as f64) {
         return Err(BYTE_LENGTH);
     }
     for (index, byte) in bytes.iter_mut().enumerate() {
         let number = Reflect::get_u32(value, index as u32)
-            .ok().and_then(|element| element.as_f64()).ok_or(BYTE_VALUE)?;
+            .ok()
+            .and_then(|element| element.as_f64())
+            .ok_or(BYTE_VALUE)?;
         *byte = number as u8;
         if f64::from(*byte) != number {
             return Err(BYTE_VALUE);
@@ -245,6 +255,8 @@ fn fixed<const N: usize>(input: &Uint8Array) -> Result<[u8; N], &'static str> {
 /// Verify a public completion in a separately selected NoM Unlock original.
 /// The chain identifier is eight big-endian bytes.
 #[wasm_bindgen(js_name = verifyNoMUnlockOriginalV1)]
+// The positional JavaScript signature is part of the published package.
+#[allow(clippy::too_many_arguments)]
 pub fn verify_nom_unlock_original_v1(
     original: &Uint8Array,
     original_digest: &Uint8Array,
@@ -256,15 +268,37 @@ pub fn verify_nom_unlock_original_v1(
     entry_key: &Uint8Array,
     adaptor_point: &Uint8Array,
 ) -> bool {
+    // wasm-bindgen does not check the type of an imported JS class argument.
+    // Refuse other values here: an Array or null would make subarray throw, and
+    // another typed array would be truncated to bytes by the copy below.
+    let value: &JsValue = original.as_ref();
+    if !ArrayBuffer::is_view(value) || !value.is_instance_of::<Uint8Array>() {
+        return false;
+    }
     let length = original.length();
     if length == 0 || length as usize > MAX_ORIGINAL_BYTES {
         return false;
     }
-    let (Ok(digest), Ok(hash), Ok(chain), Ok(entry), Ok(destination),
-        Ok(pre_wire), Ok(key), Ok(point)) = (
-        fixed(original_digest), fixed(block_hash), fixed(chain_id), fixed(entry_id), fixed(recipient),
-        fixed::<PRESIGNATURE_BYTES>(wire), fixed(entry_key), fixed(adaptor_point),
-    ) else {
+    let (
+        Ok(digest),
+        Ok(hash),
+        Ok(chain),
+        Ok(entry),
+        Ok(destination),
+        Ok(pre_wire),
+        Ok(key),
+        Ok(point),
+    ) = (
+        fixed(original_digest),
+        fixed(block_hash),
+        fixed(chain_id),
+        fixed(entry_id),
+        fixed(recipient),
+        fixed::<PRESIGNATURE_BYTES>(wire),
+        fixed(entry_key),
+        fixed(adaptor_point),
+    )
+    else {
         return false;
     };
     let (Ok(unlock), Ok(pre), Ok(key), Ok(adaptor)) = (
@@ -277,7 +311,9 @@ pub fn verify_nom_unlock_original_v1(
     };
     let bytes = original.subarray(0, length).to_vec();
     verify_original_send(&bytes, &digest, &hash).is_ok_and(|send| {
-        unlock.verify_original_completion(&key, &adaptor, &pre, &send).is_ok()
+        unlock
+            .verify_original_completion(&key, &adaptor, &pre, &send)
+            .is_ok()
     })
 }
 
@@ -291,7 +327,7 @@ pub fn import_musig2(
 ) -> Result<Vec<u8>, JsError> {
     let (key, point, digest) = context(public_key, adaptor_point, message).map_err(JsError::new)?;
     let wire = fixed::<PRESIGNATURE_BYTES>(wire).map_err(JsError::new)?;
-    let pre = import_legacy(&wire, &key, &point, &digest)
-        .map_err(|e| JsError::new(&e.to_string()))?;
+    let pre =
+        import_legacy(&wire, &key, &point, &digest).map_err(|e| JsError::new(&e.to_string()))?;
     Ok(pre.to_bytes().to_vec())
 }
