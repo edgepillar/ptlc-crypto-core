@@ -17,6 +17,10 @@ scalar type is copyable and the prototype has no guarantee for its internal
 temporary copies. Application and core use remain **NO-GO** pending independent
 review.
 
+The verification records linked below live in release
+[`evidence-archive-v1`](https://github.com/edgepillar/ptlc-crypto-core/releases/tag/evidence-archive-v1),
+outside the source tree. New results belong in CI artifacts.
+
 `signing::SigningKey` uses the `Zenon/PTLC/v1/adaptor/nonce` transcript with
 the full compressed adaptor point and a caller-supplied 32-byte BIP340
 auxiliary input. It clears the caller's key buffer and wipes the owned key,
@@ -54,7 +58,7 @@ packages must be available locally for the offline run. The committed
 dependency graph of each crate. CI fetches them with `cargo fetch --locked`, so
 a dependency change needs a reviewed lock file update.
 
-The [native verification record](evidence/native.json) covers three tests,
+The [native verification record](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/native.json) covers three tests,
 six positive rows, and twelve refusal rows at the typed core entry points.
 It records the original source hashes, the resolved dependency lock, and the
 test output digest. The managed build staged the exact pinned dependency
@@ -62,7 +66,7 @@ tree and resolved it through a local path in its scratch manifest.
 
 ## Target builds
 
-The [v0.1 local target record](evidence/v01-local-targets.json) pins the
+The [v0.1 local target record](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/v01-local-targets.json) pins the
 tested Rust, verification worker, WASM and C ABI artifacts. It lists the
 C ABI's earlier revision because the subsequent code change is confined
 to the browser binding. The core review and Console integration each
@@ -70,7 +74,7 @@ have their own acceptance checks.
 
 The core library also builds offline for `wasm32-unknown-unknown` with its
 default feature set and the matching Rust target standard library. The
-[Wasm verification record](evidence/wasm.json) identifies the compiled
+[Wasm verification record](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/wasm.json) identifies the compiled
 library archive and its WebAssembly object members.
 
 The [C header](ffi/include/ptlc_crypto_core.h) exposes v1 verification and
@@ -82,7 +86,7 @@ or 65 zero bytes on refusal. The Rust bindings declare the ABI symbols with
 The C export macro confines the lint exception to the symbol attribute and
 forbids unsafe Rust in the exported bodies. The WASM binding crate forbids
 unsafe Rust in its source.
-[Native and browser binding verification](evidence/binding-unsafe-lint-qualification.json).
+[Native and browser binding verification](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/binding-unsafe-lint-qualification.json).
 
 `ptlc_crypto_core_v1_verify_completion` takes the same verification request
 followed by the 64-byte public BIP340 signature in a 226-byte value. It
@@ -128,10 +132,10 @@ ffi/target/abi-c ffi/target/abi-cases.bin
 dart ffi/tests/conformance.dart "$ffi_lib_dir/libptlc_crypto_core_ffi.dylib" ffi/target/abi-cases.bin
 ```
 
-The [C ABI conformance record](evidence/c-abi-conformance.json) identifies the
-tested library and corpus. The [original C ABI smoke record](evidence/c-abi.json)
+The [C ABI conformance record](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/c-abi-conformance.json) identifies the
+tested library and corpus. The [original C ABI smoke record](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/c-abi.json)
 covers the initial three verifier cases.
-The [completion ABI record](evidence/ffi-public-completion-native.json) covers
+The [completion ABI record](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/ffi-public-completion-native.json) covers
 both corpora through all three callers on macOS ARM64 and records the relative
 install ID of the tested library.
 
@@ -166,7 +170,7 @@ The corpus checks both swap legs, alternate protobuf encodings with the
 same block hash, exact-byte selection, the fixed completion context and
 original length bounds.
 
-The [NoM original ABI record](evidence/nom-original-native-abi.json) covers
+The [NoM original ABI record](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/nom-original-native-abi.json) covers
 12 accepted originals and 46 refusals per caller on macOS ARM64, alongside
 both existing ABI corpora.
 
@@ -190,7 +194,7 @@ against the same corpus as the direct C driver.
 The same fixture drivers compile as strict C11 and C++20. For C++,
 pass `-x c++ -std=c++20 -pedantic-errors` to `clang++` and use the
 same sources, library and fixtures shown above. The
-[C and C++ ABI record](evidence/c-and-cxx-abi-conformance.json) binds
+[C and C++ ABI record](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/c-and-cxx-abi-conformance.json) binds
 both callers to the retained macOS ARM64 library and all three corpora.
 
 The [Linux ARM64 guest runner](ffi/tests/linux-arm64-guest.sh) uses an
@@ -198,9 +202,9 @@ isolated musl guest with pinned Cargo dependencies and the same fixture
 corpora. It builds the shared library offline. To select a single caller,
 pass `c11` or `c++20`. The C++ driver compiles as C++20 and links through
 the C ABI with exceptions and RTTI disabled.
-[Linux ARM64 ABI verification](evidence/linux-arm64-c-and-cxx-abi-conformance.json).
+[Linux ARM64 ABI verification](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/linux-arm64-c-and-cxx-abi-conformance.json).
 
-The [zero-amount recovery requalification](evidence/nom-zero-amount-consumers.json)
+The [zero-amount recovery requalification](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/nom-zero-amount-consumers.json)
 binds the rebuilt native and browser artifacts to the same core revision.
 C, Go, Dart, Node and WebKit passed the NoM original checks. The public C
 header and generated TypeScript declarations match their prior digests.
@@ -239,7 +243,7 @@ error exits with status 1. The caller checks the entire response and process
 exit status, and controls the process deadline. The worker accepts public
 inputs and uses the existing core verification APIs in its own process.
 
-The [native worker verification record](evidence/native-verifier-worker.json)
+The [native worker verification record](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/native-verifier-worker.json)
 identifies the tested release binary, process tests, and artifact privacy checks.
 
 ## MuSig2 compatibility
@@ -255,7 +259,7 @@ The [test fixture](tests/musig2_public_v1.json) selects public fields from
 two aggregate pre-signatures in the frozen research reference. All six v1
 vectors round-tripped through both backends. Both aggregate artifacts
 matched their recorded completions. Run the feature tests offline with
-`cargo test --offline --features musig2`. [Native evidence](evidence/musig2.json).
+`cargo test --offline --features musig2`. [Native evidence](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/musig2.json).
 
 ### Public contribution aggregation
 
@@ -271,7 +275,7 @@ NoM test rounds as the aggregate records. It covers a Taproot script-root
 tweak and an untweaked group key. Both rounds reproduced their recorded
 aggregate pre-signatures and accepted the recorded completions. The tests also
 refused missing contributions, changed signer order and invalid partial
-signatures. [Native aggregation evidence](evidence/public-aggregation.json).
+signatures. [Native aggregation evidence](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/public-aggregation.json).
 
 ### Public round binding
 
@@ -297,7 +301,7 @@ script root for a Taproot script-root tweak. The caller binds its unique round
 ID to the intended operation and authenticates the sender of each commitment.
 The [round fixture](tests/musig2_round_bindings_v1.json) combines the frozen
 public Bitcoin and NoM rounds with independently computed SHA-256 values.
-The [verification record](evidence/musig2-round-binding.json) covers checked
+The [verification record](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/musig2-round-binding.json) covers checked
 openings, aggregate parity, refusal cases, and the handoff to the nonce journal.
 
 ### Host nonce journal prototype
@@ -327,7 +331,7 @@ Run `cargo test --offline --features nonce-journal` with `TMPDIR` set to an
 owned scratch directory. The cases use synthetic callbacks and preserve their
 marker files there for inspection. They exercise retry refusal after an
 incomplete record, concurrent producers, and a child process killed after
-sync but before returning output. [Native journal evidence](evidence/nonce-journal.json).
+sync but before returning output. [Native journal evidence](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/nonce-journal.json).
 
 ### Independently retained nonce checkpoint
 
@@ -361,10 +365,10 @@ Retaining one current copy detects the other copy's restoration. A matched
 rollback of both copies to a valid older history defeats that detection.
 The caller controls the filesystem, provisioning, and restore boundary.
 The basic marker format and the anchored format use dedicated directories.
-The [native anchored-journal record](evidence/anchored-nonce-journal.json)
+The [native anchored-journal record](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/anchored-nonce-journal.json)
 covers one-sided restore, torn records, ownership exclusion, and process crash
 after both records sync.
-The [prefix recovery record](evidence/anchored-prefix-recovery.json) covers a
+The [prefix recovery record](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/anchored-prefix-recovery.json) covers a
 process crash between the two syncs, explicit recovery in both directions,
 and preservation of rejected histories.
 
@@ -388,7 +392,7 @@ The caller establishes send provenance, entry state and the retained key. This
 profile verifies witness disclosure. Receive execution, payout and finality
 require their own evidence. The [NoM fixture](tests/nom_unlock_v1.json) selects
 two public synthetic legs and the point type `1` message rows from the frozen
-PR #138 corpus. [Native NoM verification record](evidence/nom-unlock.json).
+PR #138 corpus. [Native NoM verification record](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/nom-unlock.json).
 
 ```sh
 cargo test --offline --features nom-unlock,musig2 --test nom_unlock
@@ -414,7 +418,7 @@ attached amount and checks its inner BIP340 witness against the retained
 lock and recipient. Both verification
 layers operate offline. The caller still establishes chain inclusion and
 receive execution. [Signed-send fixture](tests/nom_send_v1.json).
-[Native verification record](evidence/nom-send.json).
+[Native verification record](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/nom-send.json).
 
 ```sh
 cargo test --offline --features nom-send,musig2 --test nom_send
@@ -436,7 +440,7 @@ original digest. `FixedUnlock::extract_from_original` requires zero attached
 amount and validates the inner witness from the decoded call of the verified
 original.
 [Original-byte fixture](tests/nom_original_v1.json).
-[Native verification record](evidence/nom-original.json).
+[Native verification record](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/nom-original.json).
 
 ```sh
 cargo test --offline --features nom-original,musig2 --test nom_original
@@ -462,7 +466,7 @@ long original check.
 The caller selects the exact originals, establishes their observation
 provenance, and enforces its durable recovery and handoff policy. This
 interface issues no account signature or chain outcome.
-[Paired recovery verification record](evidence/nom-paired-recovery.json).
+[Paired recovery verification record](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/nom-paired-recovery.json).
 
 ## Browser package
 
@@ -557,7 +561,7 @@ Node.js and a nonpersistent WKWebView used the same generated package.
 Each accepted 12 independently selected original encodings and refused 46
 cases. The refusal coverage includes substitution of different original
 bytes with the same node hash. Four native original tests also passed.
-[NoM original browser verification](evidence/nom-original-browser.json).
+[NoM original browser verification](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/nom-original-browser.json).
 The browser cases now also refuse five values per leg that are not a
 `Uint8Array`, so the current suite expects 56 refusals.
 
@@ -567,32 +571,32 @@ that backend is retained in the MuSig2 evidence.
 
 The same generated module and Wasm binary passed in a nonpersistent macOS
 WKWebView and Node.js. Each host passed six v1 vectors, two MuSig2 aggregate
-artifacts, and twenty refusal checks. [Web package evidence](evidence/browser-package.json)
-and [WebKit evidence](evidence/webkit.json).
+artifacts, and twenty refusal checks. [Web package evidence](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/browser-package.json)
+and [WebKit evidence](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/webkit.json).
 
 The completion check passed in Node.js and a nonpersistent macOS WKWebView.
 Each host accepted eight matching completions and refused twenty cases.
 Two refusals used signatures valid for the same key and message with a
 different pre-signature nonce. The selected native suite passed five
-tests. [Completion verification evidence](evidence/public-completion.json).
+tests. [Completion verification evidence](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/public-completion.json).
 
 The Rust Wasm verifier and the pinned PTLC Console `adaptorVerify` function
 both accepted six shared v1 vectors and the sixteen legacy Dart fixtures
 from the Console repository. The probe runs the Console's original TypeScript
-and exact registry dependencies offline. [Console comparison evidence](evidence/console-parity.json).
+and exact registry dependencies offline. [Console comparison evidence](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/console-parity.json).
 
 The completion comparison uses the public fields of the same fixtures. The
 Console's existing BIP340 verifier and the current Wasm bindings accepted
 all 22 completed signatures. Wasm checked their pre-signature binding with
 both typed bytes and number arrays. The Console modules and their three
 dependencies were checked against the retained source and registry pins.
-[Console public completion evidence](evidence/console-public-completion-parity.json).
+[Console public completion evidence](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/console-public-completion-parity.json).
 
 The browser probe bundles the same comparison with the original Console
 TypeScript and pinned Wasm package using Vite. WebKit passed all 22 cases
 with the Wasm media type and with a generic binary media type. Each run
 loaded the original Wasm bytes from the built asset.
-[Vite and WebKit evidence](evidence/console-vite-webkit-completion.json).
+[Vite and WebKit evidence](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/console-vite-webkit-completion.json).
 
 Use `wasm/tests/console-browser.mjs` as the probe's Vite entry. Alias
 `console-curve` to the pinned Console `web/src/ptlc/curve.ts`. Stage the
@@ -608,7 +612,7 @@ sessions completed and recovered the expected witness in a nonpersistent
 WKWebView. Changing the selected signer, adaptor point or message refused
 completion and hid the witness in all 18 checks. Upstream adoption and
 production qualification remain open.
-[Console Secrets pilot evidence](evidence/console-secrets-wasm-pilot.json).
+[Console Secrets pilot evidence](https://github.com/edgepillar/ptlc-crypto-core/blob/evidence-archive-v1/evidence/console-secrets-wasm-pilot.json).
 
 ## License
 
