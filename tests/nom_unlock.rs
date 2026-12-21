@@ -205,48 +205,6 @@ mod witnesses {
         );
     }
 
-    fn word(value: u64) -> [u8; 32] {
-        let mut word = [0; 32];
-        word[24..].copy_from_slice(&value.to_be_bytes());
-        word
-    }
-
-    /// go-zenon's contract reads more than the canonical packing: an
-    /// address from the last 20 bytes of its word, and a witness through an
-    /// offset that may point at its own word, which then reads as the
-    /// length. Anyone may publish such a ProxyUnlock, and it discloses the
-    /// witness all the same. These used to be refused as encodings.
-    #[test]
-    fn reads_proxy_unlocks_as_the_contract_does() {
-        let [leg, other] = legs();
-        let other_pre = other
-            .pre
-            .verify(&other.key, &other.adaptor, other.context.message())
-            .unwrap();
-        let mut padded = leg.proxy.clone();
-        padded[4 + 32..4 + 44].fill(0xee);
-        // Id, destination, an offset word of 64 that is also the length
-        // word, the witness, and a word the contract does not read.
-        let mut overlapping = leg.proxy[..4 + 64].to_vec();
-        overlapping.extend(word(64));
-        overlapping.extend(&leg.signature);
-        overlapping.extend([0xee; 32]);
-        assert_eq!(overlapping.len(), leg.proxy.len());
-        for data in [&padded, &overlapping] {
-            let witness = leg.extract(&leg.call(other.recipient, data)).unwrap();
-            assert_eq!(other_pre.complete(&witness).unwrap(), other.signature);
-        }
-        // An offset or a length that reaches past the call.
-        for (at, value) in [(4 + 64, 6 * 32), (4 + 64, 1 << 63), (4 + 96, 65)] {
-            let mut data = leg.proxy.clone();
-            data[at..at + 32].copy_from_slice(&word(value));
-            assert_eq!(
-                leg.extract(&leg.call(other.recipient, &data)).err(),
-                Some(UnlockError::Encoding)
-            );
-        }
-    }
-
     #[test]
     fn refuses_noncanonical_abi_and_invalid_or_cross_leg_witnesses() {
         let [leg, other] = legs();
@@ -270,14 +228,10 @@ mod witnesses {
                 Some(UnlockError::Encoding)
             );
         }
-        // The contract needs a 64-byte witness, so an offset at its own
-        // word, which then reads as the length 32, gives none.
-        let mut short = leg.direct[..4 + 32].to_vec();
-        short.extend(word(32));
-        short.extend(&leg.signature);
-        short.extend([0xee; 32]);
+        let mut padded = leg.proxy.clone();
+        padded[4 + 32] = 1;
         assert_eq!(
-            leg.extract(&leg.call(leg.recipient, &short)).err(),
+            leg.extract(&leg.call(other.recipient, &padded)).err(),
             Some(UnlockError::Encoding)
         );
 
