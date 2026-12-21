@@ -382,19 +382,16 @@ entry ID, and the payable 20-byte destination.
 [Pinned message definition](https://github.com/zenon-network/go-zenon/blob/d44923bb3407adb8fe7649d33e6b4e47af861cd7/vm/embedded/definition/ptlc.go#L421-L429).
 
 `extract_from_call` takes the retained entry key, adaptor point and pre-signature
-along with supplied send metadata and the call data as sent. It checks the chain,
+along with supplied send metadata and canonical ABI data. It checks the chain,
 contract and entry. `Unlock` binds the destination to the sender. `ProxyUnlock`
 binds it to the address in the call. Both methods require a 64-byte BIP340
 witness. A matching pre-signature and completed signature yield a witness in
 the core's zeroizing buffer.
 
-The call data is read as go-zenon's contract reads it
-([`vm/abi/unpack.go` at e4d3b59](https://github.com/zenon-network/go-zenon/blob/e4d3b59dc1a1edc8db43a4abc7bcb93bf8dc1254/vm/abi/unpack.go)).
-The call must have the canonical length, which the node requires. Within it,
-an address is the last 20 bytes of its word. The witness is found through its
-offset word and its length word, which may be the same word. Anyone may publish
-a `ProxyUnlock`, so a reader that refused these forms could miss a witness the
-contract accepted. Version 0.1.0 refused them.
+Only the canonical packing is read, because no other can be confirmed. While
+go-zenon validates a send, the contract's method packs the call again, and the
+node refuses the block when that changes its hash
+([`vm/supervisor.go` at e4d3b59](https://github.com/zenon-network/go-zenon/blob/e4d3b59dc1a1edc8db43a4abc7bcb93bf8dc1254/vm/supervisor.go#L416-L418)).
 
 The caller establishes send provenance, entry state and the retained key. This
 profile verifies witness disclosure. Receive execution, payout and finality
