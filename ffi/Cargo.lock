@@ -353,7 +353,7 @@ dependencies = [
 
 [[package]]
 name = "ptlc-crypto-core-ffi"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ptlc-crypto-core",
 ]
