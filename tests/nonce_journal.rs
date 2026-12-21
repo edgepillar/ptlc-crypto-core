@@ -9,7 +9,7 @@ use std::{
     os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
     process,
-    sync::Barrier,
+    sync::{Barrier, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard},
     thread,
 };
 
@@ -24,6 +24,21 @@ const ANCHORED_CHILD_ROOT: &str = "PTLC_ANCHORED_JOURNAL_TEST_CHILD_ROOT";
 const CONTEXT: [u8; 32] = [0x14; 32];
 const OTHER_CONTEXT: [u8; 32] = [0x72; 32];
 const POOL: [u8; 32] = [0x39; 32];
+
+/// A child that another test spawns can keep a copy of a lock's file
+/// descriptor until it runs its own program, so a lock this process has
+/// released can still read as held, and `Busy` comes back where the test
+/// expects another answer. Tests that take and release journal locks hold
+/// the shared guard; tests that spawn a child hold the exclusive one.
+static SPAWNING: RwLock<()> = RwLock::new(());
+
+fn without_spawns() -> RwLockReadGuard<'static, ()> {
+    SPAWNING.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn spawning() -> RwLockWriteGuard<'static, ()> {
+    SPAWNING.write().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn public_nonce(index: usize) -> [u8; 66] {
     let fixture: Value = serde_json::from_str(PUBLIC_NONCES).unwrap();
@@ -143,6 +158,7 @@ fn crash_after_sync_blocks_production_after_reopen() {
         return;
     }
 
+    let _guard = spawning();
     let path = private_directory("crash");
     kill_synced_child(
         "crash_after_sync_blocks_production_after_reopen",
@@ -181,6 +197,7 @@ fn restore_fixture(path: &Path, bytes: &[u8]) {
 
 #[test]
 fn anchored_journal_refuses_either_stale_log() {
+    let _guard = without_spawns();
     let (_, primary, anchor) = anchored_directories("rollback");
     let mut owner = AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap();
     let local_log = primary.join("nonce-chain-v1");
@@ -215,6 +232,7 @@ fn anchored_journal_refuses_either_stale_log() {
 
 #[test]
 fn reconciliation_extends_either_valid_prefix_and_keeps_all_uses() {
+    let _guard = without_spawns();
     let (_, primary, anchor) = anchored_directories("reconcile-both");
     let local_log = primary.join("nonce-chain-v1");
     let anchor_log = anchor.join("nonce-chain-v1");
@@ -252,6 +270,7 @@ fn reconciliation_extends_either_valid_prefix_and_keeps_all_uses() {
 
 #[test]
 fn reconciliation_preserves_valid_forks_of_equal_or_unequal_length() {
+    let _guard = without_spawns();
     let (_, primary, anchor) = anchored_directories("reconcile-fork");
     let (_, other_primary, other_anchor) = anchored_directories("reconcile-other-fork");
     let mut local = AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap();
@@ -287,6 +306,7 @@ fn reconciliation_preserves_valid_forks_of_equal_or_unequal_length() {
 
 #[test]
 fn anchored_journal_refuses_torn_and_altered_records() {
+    let _guard = without_spawns();
     let (_, primary, anchor) = anchored_directories("torn");
     let mut owner = AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap();
     let local_log = primary.join("nonce-chain-v1");
@@ -327,6 +347,7 @@ fn anchored_journal_refuses_torn_and_altered_records() {
 
 #[test]
 fn anchored_journal_refuses_unbound_provision_and_legacy_access() {
+    let _guard = without_spawns();
     let (_, primary, anchor) = anchored_directories("provision");
     assert!(matches!(
         AnchoredNonceJournal::initialize(&primary, &primary, &POOL),
@@ -359,6 +380,7 @@ fn anchored_journal_refuses_unbound_provision_and_legacy_access() {
 
 #[test]
 fn anchored_journal_quarantines_a_live_log_length_change() {
+    let _guard = without_spawns();
     let (_, primary, anchor) = anchored_directories("changed-size");
     let mut owner = AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap();
     let local_log = primary.join("nonce-chain-v1");
@@ -386,6 +408,7 @@ fn anchored_journal_keeps_crash_record_and_excludes_a_second_owner() {
         return;
     }
 
+    let _guard = spawning();
     let (root, primary, anchor) = anchored_directories("anchor-crash");
     drop(AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap());
     kill_synced_child(
