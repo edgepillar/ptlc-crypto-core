@@ -228,12 +228,24 @@ mod witnesses {
                 Some(UnlockError::Encoding)
             );
         }
-        let mut padded = leg.proxy.clone();
-        padded[4 + 32] = 1;
-        assert_eq!(
-            leg.extract(&leg.call(other.recipient, &padded)).err(),
-            Some(UnlockError::Encoding)
-        );
+        // The address of a ProxyUnlock has twelve zero bytes before it.
+        for offset in [4 + 32, 4 + 43] {
+            let mut padded = leg.proxy.clone();
+            padded[offset] = 1;
+            assert_eq!(
+                leg.extract(&leg.call(other.recipient, &padded)).err(),
+                Some(UnlockError::Encoding)
+            );
+        }
+        let longer = [leg.proxy.as_slice(), &[0; 32]].concat();
+        let mut unknown = leg.proxy.clone();
+        unknown[0] ^= 1;
+        for data in [&longer, &longer[..longer.len() - 31], &unknown] {
+            assert_eq!(
+                leg.extract(&leg.call(other.recipient, data)).err(),
+                Some(UnlockError::Encoding)
+            );
+        }
 
         let mut changed_signature = leg.direct.clone();
         *changed_signature.last_mut().unwrap() ^= 1;
