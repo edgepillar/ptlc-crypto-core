@@ -644,6 +644,7 @@ mod legacy {
             journal.consume_round_before(&round, 0, &f.nonces[0], || panic!("retried signer")),
             Err(NonceUseError::AlreadyUsed)
         ));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[cfg(all(feature = "nonce-journal", unix))]
@@ -684,5 +685,6 @@ mod legacy {
                 assert_eq!(&local[local.len() - 64..local.len() - 32], &f.digest);
             })
             .unwrap();
+        fs::remove_dir_all(dir).unwrap();
     }
 }

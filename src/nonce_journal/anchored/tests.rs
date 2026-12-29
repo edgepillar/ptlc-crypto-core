@@ -122,4 +122,5 @@ fn process_crash_between_syncs_preserves_nonce_use() {
         reopened.consume_before(&nonce, &[0x41; 32], || panic!("replayed nonce")),
         Err(AnchorError::Nonce(NonceUseError::AlreadyUsed))
     ));
+    fs::remove_dir_all(root).unwrap();
 }
