@@ -3,10 +3,15 @@
 use ptlc_crypto_core::nonce_journal::anchored::{AnchorError, AnchoredNonceJournal};
 use ptlc_crypto_core::nonce_journal::{NonceJournal, NonceUseError};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::{
     env, fs,
     io::Write,
-    os::unix::fs::DirBuilderExt,
+    ops::Deref,
+    os::unix::{
+        fs::{DirBuilderExt, PermissionsExt, symlink},
+        net::UnixListener,
+    },
     path::{Path, PathBuf},
     process,
     sync::{Barrier, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard},
@@ -49,10 +54,35 @@ fn public_nonce(index: usize) -> [u8; 66] {
     std::array::from_fn(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap())
 }
 
-fn private_directory(case: &str) -> PathBuf {
+/// A test's own directory. It goes with the test.
+struct Folder(PathBuf);
+
+impl Deref for Folder {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn create_private(path: &Path) {
+    fs::DirBuilder::new().mode(0o700).create(path).unwrap();
+}
+
+fn set_mode(path: &Path, mode: u32) {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+fn private_directory(case: &str) -> Folder {
     let path = env::temp_dir().join(format!("ptlc-nonce-{}-{case}", process::id()));
-    fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
-    path
+    create_private(&path);
+    Folder(path)
 }
 
 fn assert_record(path: &Path) {
@@ -107,15 +137,64 @@ fn incomplete_record_still_blocks_production() {
     assert_eq!(fs::metadata(path.join(FIRST_MARKER)).unwrap().len(), 0);
 }
 
+/// A nonce that starts with 5 is one with an even y in another spelling. With
+/// a record of its own, that nonce could be used twice.
 #[test]
 fn refuses_invalid_nonce_before_creating_a_record() {
     let path = private_directory("invalid");
     let journal = NonceJournal::open(&path).unwrap();
-    assert!(matches!(
-        journal.consume_before(&[0; 66], &CONTEXT, || panic!("invalid producer")),
-        Err(NonceUseError::InvalidPublicNonce)
-    ));
+    let mut respelled = [public_nonce(0); 2];
+    respelled[0][0] = 5;
+    respelled[1][33] = 5;
+    for nonce in [&[0; 66], &respelled[0], &respelled[1]] {
+        assert!(matches!(
+            journal.consume_before(nonce, &CONTEXT, || panic!("invalid producer")),
+            Err(NonceUseError::InvalidPublicNonce)
+        ));
+    }
     assert_eq!(path.read_dir().unwrap().count(), 0);
+}
+
+#[test]
+fn a_journal_keeps_to_the_private_directory_that_it_opened() {
+    let root = private_directory("replaced");
+    let path = root.join("journal");
+    create_private(&path);
+    let journal = NonceJournal::open(&path).unwrap();
+    let refused = |journal: &NonceJournal| {
+        let result = journal.consume_before(&public_nonce(0), &CONTEXT, || panic!("went on"));
+        matches!(result, Err(NonceUseError::InvalidDirectory))
+    };
+    set_mode(&path, 0o750);
+    assert!(refused(&journal));
+    assert!(matches!(
+        NonceJournal::open(&path),
+        Err(NonceUseError::InvalidDirectory)
+    ));
+    set_mode(&path, 0o700);
+
+    // Another directory has taken its place, which knows of no use.
+    fs::rename(&path, root.join("moved")).unwrap();
+    create_private(&path);
+    assert!(refused(&journal));
+    assert_eq!(path.read_dir().unwrap().count(), 0);
+
+    symlink(&path, root.join("link")).unwrap();
+    assert!(matches!(
+        NonceJournal::open(&root.join("link")),
+        Err(NonceUseError::InvalidDirectory)
+    ));
+}
+
+#[test]
+fn a_record_is_for_its_owner_alone() {
+    let path = private_directory("mode");
+    let journal = NonceJournal::open(&path).unwrap();
+    journal
+        .consume_before(&public_nonce(0), &CONTEXT, || ())
+        .unwrap();
+    let record = fs::metadata(path.join(FIRST_MARKER)).unwrap();
+    assert_eq!(record.permissions().mode() & 0o777, 0o600);
 }
 
 #[test]
@@ -175,12 +254,12 @@ fn crash_after_sync_blocks_production_after_reopen() {
     ));
 }
 
-fn anchored_directories(case: &str) -> (PathBuf, PathBuf, PathBuf) {
+fn anchored_directories(case: &str) -> (Folder, PathBuf, PathBuf) {
     let root = private_directory(case);
     let primary = root.join("primary");
     let anchor = root.join("anchor");
     for path in [&primary, &anchor] {
-        fs::DirBuilder::new().mode(0o700).create(path).unwrap();
+        create_private(path);
     }
     (root, primary, anchor)
 }
@@ -198,7 +277,7 @@ fn restore_fixture(path: &Path, bytes: &[u8]) {
 #[test]
 fn anchored_journal_refuses_either_stale_log() {
     let _guard = without_spawns();
-    let (_, primary, anchor) = anchored_directories("rollback");
+    let (_root, primary, anchor) = anchored_directories("rollback");
     let mut owner = AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap();
     let local_log = primary.join("nonce-chain-v1");
     let anchor_log = anchor.join("nonce-chain-v1");
@@ -233,7 +312,7 @@ fn anchored_journal_refuses_either_stale_log() {
 #[test]
 fn reconciliation_extends_either_valid_prefix_and_keeps_all_uses() {
     let _guard = without_spawns();
-    let (_, primary, anchor) = anchored_directories("reconcile-both");
+    let (_root, primary, anchor) = anchored_directories("reconcile-both");
     let local_log = primary.join("nonce-chain-v1");
     let anchor_log = anchor.join("nonce-chain-v1");
     let first = public_nonce(0);
@@ -271,8 +350,8 @@ fn reconciliation_extends_either_valid_prefix_and_keeps_all_uses() {
 #[test]
 fn reconciliation_preserves_valid_forks_of_equal_or_unequal_length() {
     let _guard = without_spawns();
-    let (_, primary, anchor) = anchored_directories("reconcile-fork");
-    let (_, other_primary, other_anchor) = anchored_directories("reconcile-other-fork");
+    let (_root, primary, anchor) = anchored_directories("reconcile-fork");
+    let (_other_root, other_primary, other_anchor) = anchored_directories("reconcile-other-fork");
     let mut local = AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap();
     let mut other = AnchoredNonceJournal::initialize(&other_primary, &other_anchor, &POOL).unwrap();
     local
@@ -307,7 +386,7 @@ fn reconciliation_preserves_valid_forks_of_equal_or_unequal_length() {
 #[test]
 fn anchored_journal_refuses_torn_and_altered_records() {
     let _guard = without_spawns();
-    let (_, primary, anchor) = anchored_directories("torn");
+    let (_root, primary, anchor) = anchored_directories("torn");
     let mut owner = AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap();
     let local_log = primary.join("nonce-chain-v1");
     let anchor_log = anchor.join("nonce-chain-v1");
@@ -348,7 +427,7 @@ fn anchored_journal_refuses_torn_and_altered_records() {
 #[test]
 fn anchored_journal_refuses_unbound_provision_and_legacy_access() {
     let _guard = without_spawns();
-    let (_, primary, anchor) = anchored_directories("provision");
+    let (_root, primary, anchor) = anchored_directories("provision");
     assert!(matches!(
         AnchoredNonceJournal::initialize(&primary, &primary, &POOL),
         Err(AnchorError::DirectoryOverlap)
@@ -381,7 +460,7 @@ fn anchored_journal_refuses_unbound_provision_and_legacy_access() {
 #[test]
 fn anchored_journal_quarantines_a_live_log_length_change() {
     let _guard = without_spawns();
-    let (_, primary, anchor) = anchored_directories("changed-size");
+    let (_root, primary, anchor) = anchored_directories("changed-size");
     let mut owner = AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap();
     let local_log = primary.join("nonce-chain-v1");
     restore_fixture(&local_log, b"");
@@ -430,4 +509,203 @@ fn anchored_journal_keeps_crash_record_and_excludes_a_second_owner() {
     reopened
         .consume_before(&public_nonce(1), &OTHER_CONTEXT, || ())
         .unwrap();
+}
+
+/// A log of these uses, each a nonce's identity and a context, as the format
+/// has it.
+fn log_of(uses: &[([u8; 32], [u8; 32])]) -> Vec<u8> {
+    let mut log = [b"PTLC-ANCHORED-NONCE-v1\0".as_slice(), &POOL].concat();
+    let mut tail = Sha256::digest(&log);
+    for (identity, context) in uses {
+        tail = Sha256::new()
+            .chain_update(b"Zenon/PTLC/v1/musig2/anchored-use\0")
+            .chain_update(tail)
+            .chain_update(identity)
+            .chain_update(context)
+            .finalize();
+        log.extend_from_slice(identity);
+        log.extend_from_slice(context);
+        log.extend_from_slice(&tail);
+    }
+    log
+}
+
+fn identity(nonce: &[u8; 66]) -> [u8; 32] {
+    Sha256::new()
+        .chain_update(b"Zenon/PTLC/v1/musig2/nonce-use\0")
+        .chain_update(nonce)
+        .finalize()
+        .into()
+}
+
+/// A pool in two new directories, with these logs.
+fn pool_with(case: &str, local: &[u8], checkpoint: &[u8]) -> (Folder, PathBuf, PathBuf) {
+    let (root, primary, anchor) = anchored_directories(case);
+    drop(AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap());
+    restore_fixture(&primary.join("nonce-chain-v1"), local);
+    restore_fixture(&anchor.join("nonce-chain-v1"), checkpoint);
+    (root, primary, anchor)
+}
+
+#[test]
+fn an_anchored_log_has_the_documented_format() {
+    let _guard = without_spawns();
+    let (_root, primary, anchor) = anchored_directories("format");
+    let mut owner = AnchoredNonceJournal::initialize(&primary, &anchor, &POOL).unwrap();
+    let log = primary.join("nonce-chain-v1");
+    assert_eq!(fs::read(&log).unwrap(), log_of(&[]));
+    let uses = [(public_nonce(0), CONTEXT), (public_nonce(1), OTHER_CONTEXT)];
+    for (nonce, context) in &uses {
+        owner.consume_before(nonce, context, || ()).unwrap();
+    }
+    let expected = log_of(&uses.map(|(nonce, context)| (identity(&nonce), context)));
+    assert_eq!(fs::read(&log).unwrap(), expected);
+    let mode = fs::metadata(&log).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
+#[test]
+fn an_anchored_log_holds_each_nonce_once_and_has_a_limit() {
+    let _guard = without_spawns();
+    let open = |case: &str, log: &[u8]| {
+        let (root, primary, anchor) = pool_with(case, log, log);
+        let journal = AnchoredNonceJournal::open(&primary, &anchor, &POOL);
+        (root, primary.join("nonce-chain-v1"), journal)
+    };
+    let twice = [([1; 32], CONTEXT), ([1; 32], OTHER_CONTEXT)];
+    let (_root, _, journal) = open("twice", &log_of(&twice));
+    assert!(matches!(journal, Err(AnchorError::InvalidLog)));
+
+    let full: Vec<_> = (0..16_384u32)
+        .map(|use_| {
+            let mut identity = [0; 32];
+            identity[..4].copy_from_slice(&use_.to_be_bytes());
+            (identity, CONTEXT)
+        })
+        .collect();
+    let mut full = log_of(&full);
+    let (_root, log, journal) = open("full", &full);
+    let mut journal = journal.unwrap();
+    assert!(matches!(
+        journal.consume_before(&public_nonce(0), &CONTEXT, || panic!("beyond the limit")),
+        Err(AnchorError::Capacity)
+    ));
+    assert_eq!(fs::read(log).unwrap(), full);
+    full.push(0);
+    let (_root, _, journal) = open("overfull", &full);
+    assert!(matches!(journal, Err(AnchorError::Capacity)));
+}
+
+/// Mending copies what one log has more than the other. What is no valid
+/// record must not get into the log that was whole.
+#[test]
+fn reconciliation_copies_nothing_from_an_invalid_log() {
+    let _guard = without_spawns();
+    let good = log_of(&[([1; 32], CONTEXT)]);
+    let bad = [good.as_slice(), &[7; 96]].concat();
+    for (case, local, checkpoint) in [
+        ("invalid-anchor", &good, &bad),
+        ("invalid-primary", &bad, &good),
+    ] {
+        let (_root, primary, anchor) = pool_with(case, local, checkpoint);
+        assert!(matches!(
+            AnchoredNonceJournal::reconcile_prefix(&primary, &anchor, &POOL),
+            Err(AnchorError::InvalidLog)
+        ));
+        for (path, log) in [(primary, local), (anchor, checkpoint)] {
+            assert_eq!(&fs::read(path.join("nonce-chain-v1")).unwrap(), log);
+        }
+    }
+}
+
+#[test]
+fn an_anchored_pool_starts_in_two_separate_empty_directories() {
+    let _guard = without_spawns();
+    let root = private_directory("separate");
+    let outer = root.join("outer");
+    let inner = outer.join("inner");
+    create_private(&outer);
+    create_private(&inner);
+    for (primary, anchor) in [(&outer, &inner), (&inner, &outer)] {
+        assert!(matches!(
+            AnchoredNonceJournal::initialize(primary, anchor, &POOL),
+            Err(AnchorError::DirectoryOverlap)
+        ));
+    }
+    // `outer` is not empty.
+    let empty = root.join("empty");
+    create_private(&empty);
+    for (primary, anchor) in [(&outer, &empty), (&empty, &outer)] {
+        assert!(matches!(
+            AnchoredNonceJournal::initialize(primary, anchor, &POOL),
+            Err(AnchorError::DirectoryNotEmpty)
+        ));
+    }
+    assert_eq!(empty.read_dir().unwrap().count(), 0);
+}
+
+/// What happens to a log, given with the root of its pool, and its name.
+type Change = (&'static str, fn(&Path, &Path));
+
+#[test]
+fn an_anchored_log_is_a_private_file_with_one_name() {
+    let _guard = without_spawns();
+    let good = log_of(&[]);
+    let changes: [Change; 3] = [
+        ("shared", |log, _| set_mode(log, 0o640)),
+        ("linked", |log, root| {
+            fs::hard_link(log, root.join("second-name")).unwrap();
+        }),
+        ("socket", |log, root| {
+            // A socket's path has a limit, so it gets its place later.
+            let socket = root.join("s");
+            UnixListener::bind(&socket).unwrap();
+            set_mode(&socket, 0o600);
+            fs::rename(socket, log).unwrap();
+        }),
+    ];
+    for (case, change) in changes {
+        for which in 0..2 {
+            let (root, primary, anchor) = pool_with(&format!("{case}{which}"), &good, &good);
+            let log = [&primary, &anchor][which].join("nonce-chain-v1");
+            change(&log, &root);
+            assert!(
+                matches!(
+                    AnchoredNonceJournal::open(&primary, &anchor, &POOL),
+                    Err(AnchorError::InvalidLog)
+                ),
+                "{case} {which}"
+            );
+        }
+    }
+}
+
+/// The owner of a pool looks at both logs before it writes to either.
+#[test]
+fn an_open_pool_notices_a_log_that_was_changed_or_replaced() {
+    let _guard = without_spawns();
+    let good = log_of(&[]);
+    let changes: [Change; 3] = [
+        ("open-shared", |log, _| set_mode(log, 0o640)),
+        ("open-replaced", |log, root| {
+            let copy = root.join("copy");
+            fs::copy(log, &copy).unwrap();
+            fs::rename(copy, log).unwrap();
+        }),
+        ("open-cut", |log, _| restore_fixture(log, b"")),
+    ];
+    for (case, change) in changes {
+        for which in 0..2 {
+            let (root, primary, anchor) = pool_with(&format!("{case}{which}"), &good, &good);
+            let mut owner = AnchoredNonceJournal::open(&primary, &anchor, &POOL).unwrap();
+            let logs = [&primary, &anchor].map(|path| path.join("nonce-chain-v1"));
+            change(&logs[which], &root);
+            let result = owner.consume_before(&public_nonce(0), &CONTEXT, || panic!("went on"));
+            match case {
+                "open-cut" => assert!(matches!(result, Err(AnchorError::Diverged))),
+                _ => assert!(matches!(result, Err(AnchorError::InvalidLog)), "{case}"),
+            }
+            assert_eq!(fs::read(&logs[1 - which]).unwrap(), good, "{case} {which}");
+        }
+    }
 }

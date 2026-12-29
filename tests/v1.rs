@@ -226,6 +226,33 @@ fn valid_signature_with_a_different_nonce_does_not_complete() {
     }
 }
 
+#[test]
+fn a_completion_has_one_length() {
+    let suite = vectors();
+    let row = &suite["positive"][0];
+    let (pre, key, point, message) = parameters(row);
+    let verified = pre.verify(&key, &point, &message).unwrap();
+    let mut longer = hex(&row["completed_signature"]);
+    longer.push(0);
+    for wire in [&longer[..], &longer[..63], &[]] {
+        assert_eq!(verified.verify_completion(wire), Err(Error::Length));
+        assert_eq!(verified.extract(wire).err(), Some(Error::Length));
+    }
+}
+
+/// Test vectors 5 and 14 of BIP340: a key that is not on the curve, and one
+/// beyond the field.
+#[test]
+fn a_verification_key_is_a_point() {
+    for key in [
+        "eefdea4cdb677750a420fee807eacf21eb9898ae79b9768766e4faa04a2d4a34",
+        "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc30",
+    ] {
+        let key = bytes(&Value::from(key));
+        assert_eq!(VerificationKey::from_bytes(key).err(), Some(Error::Point));
+    }
+}
+
 #[cfg(feature = "musig2")]
 mod legacy {
     use super::{bytes, parameters, vectors};
@@ -348,6 +375,10 @@ mod legacy {
                 verify_and_aggregate(&roster, &contributions[..1], &context),
                 Err(AggregateError::ContributionCount)
             ));
+            assert!(matches!(
+                verify_and_aggregate(&[], &[], &context),
+                Err(AggregateError::ContributionCount)
+            ));
             roster.swap(0, 1);
             assert!(matches!(
                 verify_and_aggregate(&roster, &contributions, &context),
@@ -451,6 +482,10 @@ mod legacy {
                 revealed.aggregate(&invalid),
                 Err(RoundError::Aggregate(AggregateError::PartialSignature(0)))
             ));
+            assert!(matches!(
+                revealed.aggregate(&fixture.partials[..1]),
+                Err(RoundError::SignerCount)
+            ));
         }
     }
 
@@ -506,6 +541,10 @@ mod legacy {
             Err(RoundError::DuplicateSigner)
         ));
         assert!(matches!(
+            PreparedRound::new(&f.id, &f.ordered_keys[..1], f.context()),
+            Err(RoundError::SignerCount)
+        ));
+        assert!(matches!(
             f.prepare().freeze(&[f.commitments[0]; 2]),
             Err(RoundError::DuplicateCommitment)
         ));
@@ -547,6 +586,30 @@ mod legacy {
         ));
     }
 
+    /// The curve library also reads a point that starts with 5, as the one
+    /// with an even y. So a key or a nonce would have two spellings, and one
+    /// nonce could pass for two.
+    #[test]
+    fn round_refuses_another_spelling_of_a_key_or_nonce() {
+        let f = RoundFixture::load(0);
+        for signer in 0..2 {
+            let mut keys = f.ordered_keys;
+            keys[signer][0] = 5;
+            assert!(matches!(
+                PreparedRound::new(&f.id, &keys, f.context()),
+                Err(RoundError::Aggregate(AggregateError::ParticipantKey(i))) if i == signer
+            ));
+            for start in [0, 33] {
+                let mut nonce = f.nonces[signer];
+                nonce[start] = 5;
+                assert!(matches!(
+                    f.prepare().nonce_commitment(signer, &nonce),
+                    Err(RoundError::PublicNonce(i)) if i == signer
+                ));
+            }
+        }
+    }
+
     #[cfg(all(feature = "nonce-journal", unix))]
     #[test]
     fn round_journal_checks_the_local_nonce_and_records_the_round_digest() {
@@ -581,6 +644,7 @@ mod legacy {
             journal.consume_round_before(&round, 0, &f.nonces[0], || panic!("retried signer")),
             Err(NonceUseError::AlreadyUsed)
         ));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[cfg(all(feature = "nonce-journal", unix))]
@@ -621,5 +685,6 @@ mod legacy {
                 assert_eq!(&local[local.len() - 64..local.len() - 32], &f.digest);
             })
             .unwrap();
+        fs::remove_dir_all(dir).unwrap();
     }
 }

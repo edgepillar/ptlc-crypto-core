@@ -1,8 +1,15 @@
 #![cfg(feature = "nom-send")]
 
-use ptlc_crypto_core::nom_send::{SendError, UserSend, VerifiedUserSend};
+use ptlc_crypto_core::{
+    nom_send::{AccountBlock, SendError, UserSend, VerifiedUserSend},
+    nom_unlock::UnlockError,
+};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+
+#[path = "support/unlock.rs"]
+mod unlock;
+use unlock::{Account, ONE, Unlock};
 
 fn fixture() -> Value {
     let raw = include_bytes!("nom_send_v1.json");
@@ -198,13 +205,160 @@ fn binds_all_send_fields_and_refuses_another_block_profile() {
     }
 }
 
+/// Check a block as its account signed it.
+fn check<T>(
+    block: &AccountBlock<'_>,
+    account: &Account,
+    verify: impl FnOnce(&[u8; 32], &[u8; 32], &[u8; 64]) -> T,
+) -> T {
+    let hash = block.computed_hash();
+    verify(&hash, &account.public_key(), &account.sign(&hash))
+}
+
+#[test]
+fn a_verified_send_tells_the_fields_that_its_hash_covers() {
+    let unlock = Unlock::new(1);
+    // As much data as this profile takes.
+    let data = [7; 4096];
+    let block = AccountBlock {
+        data: &data,
+        ..unlock.block(ONE)
+    };
+    let send = check(&block, &unlock.account, |hash, key, signature| {
+        block.verify(hash, hash, key, signature)
+    });
+    let send = send.unwrap();
+    assert_eq!(send.account_position(), (unlock.account.address, 22));
+    assert_eq!(send.acknowledgement(), ([0x23; 32], 24));
+    assert_eq!(send.amount(), &ONE);
+}
+
+#[test]
+fn a_send_names_its_own_hash_and_comes_from_an_account() {
+    let unlock = Unlock::new(1);
+    let block = unlock.block([0; 32]);
+    let other_name = check(&block, &unlock.account, |hash, key, signature| {
+        block.verify(hash, &[1; 32], key, signature)
+    });
+    assert_eq!(other_name.err(), Some(SendError::Hash));
+
+    // The address of a contract starts with 1.
+    let mut contract = block;
+    contract.sender[0] = 1;
+    let from_a_contract = check(&contract, &unlock.account, |hash, key, signature| {
+        contract.verify(hash, hash, key, signature)
+    });
+    assert_eq!(from_a_contract.err(), Some(SendError::Sender));
+}
+
+/// A receive carries nothing but the hash of what it receives. Each of these
+/// blocks has a valid hash and signature.
+#[test]
+fn a_receive_has_no_field_of_a_send() {
+    let unlock = Unlock::new(1);
+    let account = &unlock.account;
+    let receive = AccountBlock {
+        block_type: 3,
+        destination: [0; 20],
+        token: [0; 10],
+        from_block_hash: [0x31; 32],
+        data: &[],
+        ..unlock.block([0; 32])
+    };
+    let verify = |block: &AccountBlock<'_>| {
+        check(block, account, |hash, key, signature| {
+            block.verify_receive(hash, hash, key, signature)
+        })
+    };
+    assert_eq!(verify(&receive), Ok(()));
+    let changes: [fn(&mut AccountBlock<'_>); 8] = [
+        |b| b.version = 2,
+        |b| b.block_type = 2,
+        |b| b.from_block_hash = [0; 32],
+        |b| b.descendant_hashes = &[[1; 32]],
+        |b| b.data = &[0],
+        |b| b.amount = ONE,
+        |b| b.token[9] = 1,
+        |b| b.destination[19] = 1,
+    ];
+    for (index, change) in changes.into_iter().enumerate() {
+        let mut changed = receive;
+        change(&mut changed);
+        assert_eq!(verify(&changed), Err(SendError::Profile), "{index}");
+    }
+
+    let mut signature = account.sign(&receive.computed_hash());
+    signature[0] ^= 1;
+    let hash = receive.computed_hash();
+    assert_eq!(
+        receive.verify_receive(&hash, &hash, &account.public_key(), &signature),
+        Err(SendError::Signature)
+    );
+}
+
+/// The receive of a contract carries what it sends, and its hash covers their
+/// hashes in order.
+#[test]
+fn a_hash_covers_the_descendants_in_order() {
+    use sha3::Sha3_256;
+
+    let unlock = Unlock::new(1);
+    let hash = |descendant_hashes: &[[u8; 32]]| {
+        let block = AccountBlock {
+            descendant_hashes,
+            ..unlock.block(ONE)
+        };
+        block.computed_hash()
+    };
+    let bytes = [
+        &1u64.to_be_bytes()[..],
+        &69u64.to_be_bytes(),
+        &2u64.to_be_bytes(),
+        &[0x21; 32],
+        &22u64.to_be_bytes(),
+        &[0x23; 32],
+        &24u64.to_be_bytes(),
+        &unlock.account.address,
+        &ptlc_crypto_core::nom_unlock::PTLC_CONTRACT,
+        &ONE,
+        &[0x25; 10],
+        &[0; 32],
+        &Sha3_256::digest([[1; 32], [2; 32]].concat()),
+        &Sha3_256::digest(&unlock.data),
+        &26u64.to_be_bytes(),
+        &27u64.to_be_bytes(),
+        &[0x28; 8],
+    ]
+    .concat();
+    let expected: [u8; 32] = Sha3_256::digest(bytes).into();
+    assert_eq!(hash(&[[1; 32], [2; 32]]), expected);
+    assert_ne!(hash(&[[2; 32], [1; 32]]), expected);
+}
+
+/// The contract refuses an Unlock that sends an amount.
+#[test]
+fn an_unlock_that_sends_an_amount_is_not_read() {
+    let unlock = Unlock::new(1);
+    for (amount, expected) in [([0; 32], None), (ONE, Some(UnlockError::Amount))] {
+        let block = unlock.block(amount);
+        let send = check(&block, &unlock.account, |hash, key, signature| {
+            block.verify(hash, hash, key, signature)
+        });
+        let witness = unlock.context.extract_from_send(
+            &unlock.key,
+            &unlock.adaptor,
+            &unlock.pre,
+            &send.unwrap(),
+        );
+        assert_eq!(witness.err(), expected);
+    }
+}
+
 #[cfg(feature = "musig2")]
 #[test]
 fn verified_user_send_recovers_only_the_matching_unlock_witness() {
     use ptlc_crypto_core::{
-        AdaptorPoint, VerificationKey,
-        musig2_compat::import_legacy,
-        nom_unlock::{FixedUnlock, UnlockError},
+        AdaptorPoint, VerificationKey, musig2_compat::import_legacy, nom_unlock::FixedUnlock,
     };
 
     let suite = fixture();
